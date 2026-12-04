@@ -78,10 +78,15 @@ jobs:
           path: release/
           if-no-files-found: error
 
-  container:
+  image:
     needs: [test, installer]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -89,23 +94,43 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
-      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
-      - name: Publish container to GHCR
+      - name: Build, start once, and push the image for this architecture
+        env:
+          ARCH: ${{ matrix.arch }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-$ARCH"
+          docker build --file Dockerfile.standalone --tag "$image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          docker run --detach --name check --publish 127.0.0.1:4321:4321 "$image"
+          for _ in $(seq 30); do
+            if curl --fail --silent http://127.0.0.1:4321/api/proxy/identity | grep -q 3rdEye; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs check
+          [[ "${ok:-}" == 1 ]]
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+
+  container:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Publish one tag for both architectures
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          unset GHCR_TOKEN
           tags=(--tag "$image:$GITHUB_REF_NAME")
           # compose.standalone.yml follows "latest"; pre-releases leave it alone.
           if [[ "$GITHUB_REF_NAME" != *-* ]]; then tags+=(--tag "$image:latest"); fi
-          docker buildx build --platform linux/amd64,linux/arm64 \
-            --file Dockerfile.standalone "${tags[@]}" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --push .
+          docker buildx imagetools create "${tags[@]}" "$image:$GITHUB_REF_NAME-amd64" "$image:$GITHUB_REF_NAME-arm64"
 
   release:
     needs: [installer, container]

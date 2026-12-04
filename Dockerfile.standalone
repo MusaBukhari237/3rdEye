@@ -13,6 +13,7 @@ COPY apps/api apps/api
 COPY apps/web apps/web
 COPY apps/standalone apps/standalone
 COPY packages/contract packages/contract
+COPY vault vault
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN node apps/standalone/build.mjs
 
