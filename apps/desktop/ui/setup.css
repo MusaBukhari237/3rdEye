@@ -1,0 +1,64 @@
+:root {
+  color-scheme: dark;
+  --bg: #070a16;
+  --panel: #10152a;
+  --fg: #f4f6ff;
+  --muted: #b3bbd9;
+  --line: rgb(255 255 255 / 0.13);
+  --accent: #8fb4ff;
+  --danger: #ff9aae;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--fg);
+  background:
+    radial-gradient(ellipse at 18% 0%, #192c69 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 8%, #0b3649 0%, transparent 48%),
+    var(--bg);
+  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+main { margin: 0 auto; max-width: 580px; padding: 24px 32px 14px; }
+header { margin-bottom: 18px; }
+.mark { display: block; border-radius: 16px; margin-bottom: 10px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.035em; }
+h2 { font-size: 17px; line-height: 1.35; }
+p { color: var(--muted); margin-top: 3px; }
+.option {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+label { margin-bottom: -6px; font-size: 12px; font-weight: 600; }
+.field-row { display: flex; align-items: stretch; gap: 8px; }
+input, button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: inherit;
+  font: inherit;
+}
+input { width: 100%; min-width: 0; padding: 6px 10px; background: var(--bg); }
+input::placeholder { color: #8994b7; }
+button {
+  justify-self: start;
+  white-space: nowrap;
+  padding: 6px 13px;
+  background: #182443;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+.primary { border: 0; background: linear-gradient(110deg, #8eaaff, #47ddea); color: #061029; }
+button:disabled, input:disabled { opacity: .62; cursor: wait; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.status { min-height: 26px; color: var(--muted); font-size: 13px; }
+.status.error { color: var(--danger); }
+@media (max-width: 500px) { main { padding-inline: 20px; } }

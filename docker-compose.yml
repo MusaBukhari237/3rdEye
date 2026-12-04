@@ -1,0 +1,100 @@
+# 3rdEye backend for the split setup: API and OpenCode. For everything in one container use compose.standalone.yml.
+#
+# No custom networks on purpose: Compose (and Coolify) already put both services on a private
+# network where they reach each other as `api` and `opencode`, and Coolify warns that extra
+# networks cause intermittent gateway errors. No ports are published; point the domain at the
+# `api` service, port 8080. Never give `opencode` a domain.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      API_TOKEN: ${API_TOKEN}
+      MCP_TOKEN: ${MCP_TOKEN}
+      AGENT_RUNTIME: ${AGENT_RUNTIME:-opencode}
+      OPENCODE_URL: http://opencode:4096
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:-}
+      DATA_DIR: /data
+      VAULT_DIR: /vault
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PORT: "8080"
+    expose:
+      - "8080"
+    volumes:
+      - home-data:/data
+      - vault:/vault
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  opencode:
+    build:
+      context: .
+      dockerfile: docker/opencode.Dockerfile
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:-}
+      MCP_TOKEN: ${MCP_TOKEN}
+      API_INTERNAL_URL: http://api:8080
+    # Started after the API so its MCP connection to the API succeeds on the first try.
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - vault:/vault
+      - opencode-data:/home/node/.local/share/opencode
+      - opencode-config:/home/node/.config/opencode
+      - opencode-cache:/home/node/.cache/opencode
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS -m 8 -u "opencode:$$OPENCODE_SERVER_PASSWORD" http://127.0.0.1:4096/global/health > /dev/null
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # The first start downloads the plugins.
+      start_period: 120s
+
+  syncthing:
+    profiles: ["vault-sync"]
+    build:
+      context: .
+      dockerfile: docker/syncthing.Dockerfile
+    restart: on-failure
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SYNCTHING_PC_DEVICE_ID: ${SYNCTHING_PC_DEVICE_ID:-}
+      SYNCTHING_FOLDER_ID: ${SYNCTHING_FOLDER_ID:-}
+    volumes:
+      - syncthing-config:/var/syncthing
+      - vault:/vault
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8384/rest/noauth/health >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  home-data:
+  vault:
+  opencode-data:
+  opencode-config:
+  opencode-cache:
+  syncthing-config:

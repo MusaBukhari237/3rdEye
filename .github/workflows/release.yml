@@ -1,0 +1,131 @@
+name: Release 3rdEye
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.5"
+      - name: Test web, API and standalone
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]
+          npm install --global pnpm@10.33.2
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm typecheck
+          node --test apps/standalone/*.test.mjs
+
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    needs: test
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.5"
+      - name: Build Windows installer and checksums
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm install --global pnpm@10.33.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node apps/desktop/prepare-bundle.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location apps/desktop
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $config = Get-Content -Raw src-tauri/tauri.bundle.conf.json | ConvertFrom-Json -AsHashtable
+          $config.version = $version
+          $config | ConvertTo-Json -Depth 10 | Set-Content src-tauri/tauri.release.conf.json
+          pnpm dlx @tauri-apps/cli@2.12.5 build --config src-tauri/tauri.release.conf.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          New-Item -ItemType Directory release
+          $installer = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File
+          if (@($installer).Count -ne 1) { throw 'Expected one Windows installer' }
+          $installerName = "3rdEye-${version}-windows-x64-setup.exe"
+          Copy-Item -LiteralPath $installer.FullName -Destination "release/$installerName"
+          $hash = (Get-FileHash -LiteralPath "release/$installerName" -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $PWD "release/SHA256SUMS"), ("$hash  $installerName" + [char]10), [Text.Encoding]::ASCII)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-installer
+          path: release/
+          if-no-files-found: error
+
+  container:
+    needs: [test, installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+      - name: Publish container to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          tags=(--tag "$image:$GITHUB_REF_NAME")
+          # compose.standalone.yml follows "latest"; pre-releases leave it alone.
+          if [[ "$GITHUB_REF_NAME" != *-* ]]; then tags+=(--tag "$image:latest"); fi
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --file Dockerfile.standalone "${tags[@]}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --push .
+
+  release:
+    needs: [installer, container]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-installer
+          path: release
+      - name: Publish Windows installer and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum --check SHA256SUMS
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --generate-notes "${flags[@]}" ./*-setup.exe SHA256SUMS

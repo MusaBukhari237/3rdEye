@@ -1,0 +1,19 @@
+# 3rdEye on one port. Start it with: docker compose -f compose.standalone.yml up -d
+# To build the image yourself: docker build -f Dockerfile.standalone -t ghcr.io/musabukhari237/3rdeye:latest .
+services:
+  thirdeye:
+    image: ghcr.io/musabukhari237/3rdeye:latest
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${THIRDEYE_PORT:-4321}:4321"
+    volumes:
+      - thirdeye-data:/data
+    environment:
+      APP_PASSWORD: "${APP_PASSWORD:-}"
+      APP_PASSWORD_HASH: "${APP_PASSWORD_HASH:-}"
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
+
+volumes:
+  thirdeye-data:

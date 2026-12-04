@@ -1,0 +1,647 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------- Tokens ---------- */
+
+:root {
+  color-scheme: light;
+  --ui: 1;
+  --wall-base: #eceefb;
+
+  --bg: #eef0fa;
+  --surface: rgb(255 255 255 / 0.74);
+  --surface-2: rgb(38 76 210 / 0.075);
+  --solid: #ffffff;
+  --line: rgb(27 39 94 / 0.11);
+  --edge: rgb(255 255 255 / 0.9);
+  --fg: #0d1230;
+  --muted: #4b5378;
+  --accent: #1648d6;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(22 72 214 / 0.11);
+  --ink: #0d1020;
+  --ink-fg: #ffffff;
+  --danger: #c4153f;
+  --danger-soft: rgb(244 63 94 / 0.13);
+  --warn: #9a4a00;
+  --ok: #07705a;
+
+  --lime: #a8e600;
+  --cyan: #12b8e0;
+  --amber: #ff9f2e;
+  --pink: #ff4f93;
+  --violet: #7c6bff;
+
+  --shadow: 0 1px 1px rgb(20 30 80 / 0.05), 0 12px 32px -12px rgb(20 30 80 / 0.18);
+  --shadow-lg: 0 2px 4px rgb(20 30 80 / 0.06), 0 28px 60px -18px rgb(20 30 80 / 0.34);
+  --well: inset 0 2px 5px rgb(20 30 80 / 0.12), inset 0 -1px 0 rgb(255 255 255 / 0.9);
+  --radius-card: 1.75rem;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --wall-base: #04060f;
+
+  --bg: #070a16;
+  --surface: rgb(13 17 34 / 0.74);
+  --surface-2: rgb(255 255 255 / 0.085);
+  --solid: #10152a;
+  --line: rgb(255 255 255 / 0.11);
+  --edge: rgb(255 255 255 / 0.17);
+  --fg: #f4f6ff;
+  --muted: #b3bbd9;
+  --accent: #8fb4ff;
+  --accent-fg: #061029;
+  --accent-soft: rgb(110 160 255 / 0.2);
+  --ink: #ffffff;
+  --ink-fg: #0a0e1e;
+  --danger: #ff9aae;
+  --danger-soft: rgb(255 80 115 / 0.2);
+  --warn: #ffc46b;
+  --ok: #6ee7c0;
+
+  --lime: #d2ff3a;
+  --cyan: #35e0f5;
+  --amber: #ffbb4a;
+  --pink: #ff78ae;
+  --violet: #a597ff;
+
+  --shadow: 0 1px 1px rgb(0 0 0 / 0.25), 0 18px 40px -16px rgb(0 0 0 / 0.65);
+  --shadow-lg: 0 2px 6px rgb(0 0 0 / 0.3), 0 34px 80px -20px rgb(0 0 0 / 0.85);
+  --well: inset 0 2px 6px rgb(0 0 0 / 0.5), inset 0 -1px 0 rgb(255 255 255 / 0.09);
+}
+
+@theme inline {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-solid: var(--solid);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-ok: var(--ok);
+  --color-lime: var(--lime);
+  --color-cyan: var(--cyan);
+  --color-amber: var(--amber);
+  --color-pink: var(--pink);
+  --color-violet: var(--violet);
+}
+
+@layer base {
+  html {
+    /* One number scales everything; every size in the app is in rem. */
+    font-size: calc(16px * var(--ui));
+    background: var(--wall-base);
+    color: var(--fg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    letter-spacing: 0.002em;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  summary,
+  select,
+  [role="checkbox"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2.5px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+  }
+
+  /* At least 16px keeps iOS from zooming into focused fields. */
+  input,
+  textarea,
+  select {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@layer components {
+  /* ---------- Wallpaper ---------- */
+
+  .wall {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-color: var(--wall-base);
+    background-size: cover;
+    background-position: center;
+  }
+
+  /* ---------- Materials ---------- */
+
+  /* A panel lying on the wallpaper. */
+  .card {
+    position: relative;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: inset 0 1px 0 var(--edge), var(--shadow);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    backdrop-filter: blur(22px) saturate(1.5);
+  }
+
+  /* A block inside a panel. No blur of its own. */
+  .tile {
+    border-radius: 1.25rem;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+
+  /* Things that float above everything: nav, composer, menus. */
+  .float {
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--solid) 80%, transparent);
+    box-shadow: inset 0 1px 0 var(--edge), var(--shadow-lg);
+    -webkit-backdrop-filter: blur(28px) saturate(1.7);
+    backdrop-filter: blur(28px) saturate(1.7);
+  }
+
+  .menu {
+    border-radius: 1.25rem;
+    border: 1px solid var(--line);
+    background: var(--solid);
+    box-shadow: var(--shadow-lg);
+    animation: pop 0.18s var(--ease);
+  }
+
+  /* ---------- Controls ---------- */
+
+  .field {
+    @apply min-h-11 w-full min-w-0 rounded-2xl border border-line bg-surface-2 px-4 py-2 text-fg outline-none;
+    transition: border-color 0.15s, background-color 0.15s;
+  }
+
+  .field::placeholder {
+    color: var(--muted);
+  }
+
+  .field:focus {
+    border-color: var(--accent);
+    background: var(--solid);
+  }
+
+  select.field option,
+  select.field optgroup {
+    background: var(--solid);
+    color: var(--fg);
+  }
+
+  input[type="datetime-local"].field {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-5 text-sm font-medium whitespace-nowrap text-fg select-none;
+    transition: transform 0.2s var(--ease), background-color 0.15s, filter 0.15s;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+  }
+
+  .btn-primary,
+  .btn-primary:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--ink);
+    color: var(--ink-fg);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(0.9);
+  }
+
+  .btn-danger {
+    color: var(--danger);
+  }
+
+  .btn-danger-solid,
+  .btn-danger-solid:hover:not(:disabled) {
+    border-color: transparent;
+    background: #d3163f;
+    color: #fff;
+  }
+
+  .btn-quiet {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .icon-btn {
+    @apply grid size-11 shrink-0 place-items-center rounded-full text-muted;
+    transition: transform 0.2s var(--ease), background-color 0.15s, color 0.15s;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--fg);
+  }
+
+  .icon-btn:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+
+  .chip {
+    @apply inline-flex max-w-full items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-muted;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-muted;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+
+  /* ---------- Picture cards ---------- */
+
+  .pic {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background: var(--a, #2453d6);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), var(--shadow);
+    transition: transform 0.35s var(--ease), box-shadow 0.35s;
+  }
+
+  .pic > img {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.6s var(--ease);
+  }
+
+  /* Dark enough for white text even over the brightest picture. */
+  .pic::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    /* The card's own colour, darkened, so the picture keeps its mood. */
+    --dark: color-mix(in srgb, var(--a, #2453d6) 36%, #03051a);
+    background: linear-gradient(to top, var(--dark) 0, color-mix(in srgb, var(--dark) 86%, transparent) 30%, color-mix(in srgb, var(--dark) 45%, transparent) 56%, transparent 80%);
+  }
+
+  /* A whole illustration above the text, or beside it when the card is wide and low. */
+  .pic > .hero-art {
+    top: -3%;
+    left: 50%;
+    translate: -50% 0;
+    width: auto;
+    height: 64%;
+    aspect-ratio: 1;
+    -webkit-mask-image: radial-gradient(closest-side, black 70%, transparent);
+    mask-image: radial-gradient(closest-side, black 70%, transparent);
+  }
+
+  @container (min-width: 48rem) and (max-width: 71.99rem) {
+    .focus-card > .hero-art {
+      top: 0;
+      left: auto;
+      right: 1rem;
+      translate: none;
+      height: 84%;
+    }
+  }
+
+  .pic-side::after {
+    background: linear-gradient(to right, var(--dark) 0, color-mix(in srgb, var(--dark) 84%, transparent) 45%, transparent 88%);
+  }
+
+  /* A strip that shows a whole illustration in its own colour. */
+  .strip {
+    position: relative;
+    overflow: hidden;
+    background: var(--a);
+  }
+
+  .strip > img {
+    position: absolute;
+    top: -34%;
+    left: 50%;
+    height: 168%;
+    max-width: none;
+    translate: -50% 0;
+    aspect-ratio: 1;
+    -webkit-mask-image: linear-gradient(to right, transparent, black 24%, black 76%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 24%, black 76%, transparent);
+    transition: scale 0.5s var(--ease);
+  }
+
+  .strip > img[data-photo] {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    translate: none;
+    object-fit: cover;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  @media (hover: hover) {
+    .pic-lift:hover {
+      transform: translateY(-4px);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), var(--shadow-lg);
+    }
+    .pic-lift:hover > img {
+      transform: scale(1.05);
+    }
+  }
+
+  .pic-btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium text-white;
+    background: rgb(255 255 255 / 0.2);
+    border: 1px solid rgb(255 255 255 / 0.24);
+    transition: transform 0.2s var(--ease), background-color 0.15s;
+  }
+
+  .pic-btn:hover {
+    background: rgb(255 255 255 / 0.32);
+  }
+
+  .pic-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* ---------- Motion ---------- */
+
+  .rise {
+    animation: rise 0.6s var(--ease) backwards;
+    animation-delay: calc(var(--i, 0) * 45ms);
+  }
+
+  /* The last line fades instead of being cut. */
+  .fade-end {
+    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
+    padding-bottom: 1.5rem;
+  }
+
+  .no-bar {
+    scrollbar-width: none;
+  }
+
+  .no-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* ---------- Markdown ---------- */
+
+  .md {
+    overflow-wrap: anywhere;
+    line-height: 1.62;
+  }
+
+  .md > * + * {
+    margin-top: 0.7em;
+  }
+
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4 {
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .md h1 {
+    font-size: 1.7em;
+  }
+
+  .md h2 {
+    font-size: 1.35em;
+  }
+
+  .md h3 {
+    font-size: 1.12em;
+  }
+
+  .md ul {
+    list-style: disc;
+    padding-left: 1.35em;
+  }
+
+  .md ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+  }
+
+  .md li::marker {
+    color: var(--accent);
+  }
+
+  .md li.task-list-item {
+    list-style: none;
+    margin-left: -1.35em;
+  }
+
+  .md a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .md code {
+    border-radius: 0.45rem;
+    background: var(--surface-2);
+    padding: 0.12em 0.4em;
+    font-size: 0.88em;
+  }
+
+  .md pre {
+    overflow-x: auto;
+    border-radius: 1rem;
+    background: var(--surface-2);
+    padding: 0.9rem 1rem;
+  }
+
+  .md pre code {
+    background: none;
+    padding: 0;
+    overflow-wrap: normal;
+  }
+
+  .md blockquote {
+    border-radius: 1rem;
+    background: var(--accent-soft);
+    padding: 0.7rem 1rem;
+  }
+
+  .md hr {
+    border-color: var(--line);
+  }
+
+  .md table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+  }
+
+  .md th,
+  .md td {
+    border: 1px solid var(--line);
+    padding: 0.4rem 0.75rem;
+    overflow-wrap: normal;
+  }
+
+  /* ---------- Sheets: bottom sheet on phones, centred window on wide screens ---------- */
+
+  .sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 94dvh;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: 2rem 2rem 0 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--solid);
+    color: var(--fg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sheet[open] {
+    display: flex;
+    flex-direction: column;
+    animation: sheet-up 0.32s var(--ease);
+  }
+
+  .sheet::backdrop {
+    background: rgb(4 8 24 / 0.5);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    animation: fade 0.2s ease-out;
+  }
+
+  @media (min-width: 48rem) {
+    .sheet {
+      margin: auto;
+      width: var(--sheet-w, 36rem);
+      max-width: calc(100vw - 3rem);
+      max-height: min(54rem, calc(100dvh - 3rem));
+      border-bottom: 1px solid var(--line);
+      border-radius: 2rem;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem) scale(0.98);
+  }
+}
+
+@keyframes grow-y {
+  from {
+    transform: scaleY(0.05);
+  }
+}
+
+@keyframes beat {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .float {
+    background: var(--solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .wall {
+    background-image: none !important;
+  }
+}

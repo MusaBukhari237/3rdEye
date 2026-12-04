@@ -1,0 +1,33 @@
+[package]
+name = "thirdeye"
+version = "1.0.0"
+description = "3rdEye desktop app"
+authors = ["3rdEye contributors"]
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+auto-launch = "0.6"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+cookie = "0.18"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
+rusqlite = { version = "0.38", features = ["bundled"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+codegen-units = 4
+lto = "thin"
+panic = "abort"
+strip = true

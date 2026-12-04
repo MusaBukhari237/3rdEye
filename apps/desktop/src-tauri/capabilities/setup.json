@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "setup",
+  "description": "The local first-run window. The hosted web app gets its own capability at runtime (see src/main.rs).",
+  "windows": ["setup"],
+  "permissions": ["allow-get-setup", "allow-choose-local", "allow-connect-server"]
+}
