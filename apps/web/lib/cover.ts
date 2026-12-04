@@ -86,7 +86,8 @@ export function gistOf(todo: Pick<Todo, "gist" | "description">): string {
     .replace(/[*_`#>]/g, "")
     .split("\n")
     .map((line) => line.replace(/^\s*[-\d.]+\s+/, "").trim())
-    .find((line) => line.length > 3);
+    // A line ending in a colon only introduces the next one.
+    .find((line) => line.length > 3 && !line.endsWith(":"));
   if (!plain) return "";
   return plain.length > 130 ? `${plain.slice(0, 127).trimEnd()}…` : plain;
 }

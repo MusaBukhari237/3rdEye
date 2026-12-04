@@ -4,7 +4,7 @@ On first launch, choose **Run on this PC** to start 3rdEye with its own Node run
 
 Use **Choose where 3rdEye runs** in the tray to switch modes. Closing the window keeps the app running. **Quit** closes the app and its local server. **Start with Windows** is optional. The tray can open the local data folder and the vault folder. To use the vault in Obsidian, choose **Open folder as vault** in Obsidian and select that folder.
 
-The desktop stores its settings in `%APPDATA%\3rdEye\config.json` and local server data in `%LOCALAPPDATA%\3rdEye\data`. If startup fails, check `server.log` in that folder.
+The desktop stores its settings in `%APPDATA%\3rdEye\config.json` and local server data in `%LOCALAPPDATA%\3rdEye Data\data`. If startup fails, check `server.log` in that folder.
 
 ## Upgrade from Musa Home
 

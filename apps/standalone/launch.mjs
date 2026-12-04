@@ -46,6 +46,8 @@ async function run() {
     for (const manifest of ["api-links.json", "web-links.json"]) {
       const entries = JSON.parse(await readFile(path.join(import.meta.dirname, manifest), "utf8"));
       for (const [file, target] of entries) {
+        // Installers leave out folders that are empty until this link exists.
+        await mkdir(path.dirname(path.join(import.meta.dirname, file)), { recursive: true });
         await symlink(path.join(import.meta.dirname, target), path.join(import.meta.dirname, file), "junction")
           .catch((error) => { if (error.code !== "EEXIST") throw error; });
       }

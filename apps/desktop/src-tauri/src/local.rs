@@ -3,7 +3,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Write},
     os::windows::{io::AsRawHandle, process::CommandExt},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc,
     thread,
@@ -22,6 +22,18 @@ use windows_sys::Win32::{
         Threading::CREATE_NO_WINDOW,
     },
 };
+
+/// Windows gives an installed app its folder as `\\?\C:\...`. Node cannot start from such a path.
+fn plain_path(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path.to_path_buf(),
+    }
+}
 
 #[derive(Deserialize)]
 pub struct Ready {
@@ -71,6 +83,7 @@ pub struct LocalServer {
 
 impl LocalServer {
     pub fn start(bundle: &Path, data: &Path, vault: &Path) -> Result<(Self, Ready), String> {
+        let (bundle, data, vault) = (plain_path(bundle), plain_path(data), plain_path(vault));
         let node = bundle.join("node.exe");
         let launcher = bundle.join("launch.mjs");
         if !node.is_file() || !launcher.is_file() {
@@ -79,8 +92,8 @@ impl LocalServer {
                     .into(),
             );
         }
-        fs::create_dir_all(data)
-            .and_then(|_| fs::create_dir_all(vault))
+        fs::create_dir_all(&data)
+            .and_then(|_| fs::create_dir_all(&vault))
             .map_err(|error| format!("Could not open the local data folder. {error}"))?;
         let log_path = data.join("server.log");
         let mut log = File::create(&log_path)
@@ -94,12 +107,12 @@ impl LocalServer {
         let mut child = Command::new(node)
             .arg(launcher)
             .arg("--desktop")
-            .env("DATA_DIR", data)
-            .env("VAULT_DIR", vault)
+            .env("DATA_DIR", &data)
+            .env("VAULT_DIR", &vault)
             .env("PATH", path)
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
-            .current_dir(data)
+            .current_dir(&data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(stderr)
@@ -158,6 +171,22 @@ impl LocalServer {
         if !self.stopped() {
             let _ = self.child.kill();
             let _ = self.child.wait();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_gets_ordinary_paths() {
+        for (given, wanted) in [
+            (r"\\?\C:\My apps\3rdEye\server", r"C:\My apps\3rdEye\server"),
+            (r"\\?\UNC\nas\apps", r"\\nas\apps"),
+            (r"D:\x", r"D:\x"),
+        ] {
+            assert_eq!(plain_path(Path::new(given)), PathBuf::from(wanted));
         }
     }
 }

@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toast";
 import { Loading, LoadError, Page } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { KEYS, useNow, useSettings, useUrlSelection } from "@/lib/hooks";
-import { buildTree, folderLabel, noteLabel, resolveNote, type TreeNode } from "@/lib/memory";
+import { buildTree, folderLabel, knowledgeOnly, noteLabel, resolveNote, type TreeNode } from "@/lib/memory";
 import { formatWhen } from "@/lib/time";
 
 const noteKey = (path: string) => `/memory/note?path=${encodeURIComponent(path)}`;
@@ -113,6 +113,7 @@ function Overview({ nodes, onOpen }: { nodes: MemoryNode[]; onOpen: (path: strin
   const graph = useSWR<MemoryGraph>(KEYS.memoryGraph);
   const { timezone } = useSettings();
   const now = useNow();
+  const map = useMemo(() => (graph.data ? knowledgeOnly(graph.data) : null), [graph.data]);
   const notes = nodes.filter((n) => n.kind === "note");
   const recent = [...notes].sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 6);
   const rules = resolveNote("10-me/rules", nodes);
@@ -123,7 +124,7 @@ function Overview({ nodes, onOpen }: { nodes: MemoryNode[]; onOpen: (path: strin
         <h2 className="text-lg font-medium">How it all connects</h2>
         <div className="min-h-0 flex-1">
           {graph.error && <LoadError message={errorMessage(graph.error)} onRetry={() => void graph.mutate()} />}
-          {graph.data && graph.data.nodes.length > 0 && <MemoryMap graph={graph.data} onOpen={onOpen} />}
+          {map && map.nodes.length > 0 && <MemoryMap graph={map} onOpen={onOpen} />}
         </div>
       </section>
       <div className="flex min-h-0 flex-col gap-3 @4xl:gap-4">

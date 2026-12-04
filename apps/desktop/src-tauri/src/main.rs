@@ -688,7 +688,8 @@ fn main() {
             let config_root = isolated.clone().unwrap_or_else(|| app_data.join(APP_NAME));
             let local_root = isolated
                 .clone()
-                .unwrap_or_else(|| local_data.join(APP_NAME));
+                // Not the program folder (%LOCALAPPDATA%\3rdEye), which belongs to the installer.
+                .unwrap_or_else(|| local_data.join("3rdEye Data"));
             let data = local_root.join("data");
             let paths = Paths {
                 config: config_root.join("config.json"),

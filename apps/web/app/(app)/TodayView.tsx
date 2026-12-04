@@ -276,7 +276,7 @@ function HeartbeatPanel({ onOpen }: { onOpen: (id: string) => void }) {
             </li>
           );
         })}
-        {data && findings.length === 0 && (
+        {data && findings.length === 0 && last?.status !== "failed" && (
           <li className="grid h-full min-h-32 place-items-center text-center text-muted">{shown ? "All clear. Nothing new to look at." : "No check has run yet."}</li>
         )}
       </ul>
@@ -361,6 +361,7 @@ export function TodayView() {
       progress: dayProgress(list, now, timezone),
       week: weekDone(list, now, timezone),
       routines: routines(list, now, timezone),
+      laterRoutines: list.filter((t) => t.repeat && t.status === "open").length,
       projects: byProject(list).slice(0, 4),
     };
   }, [list, now, timezone]);
@@ -449,10 +450,18 @@ export function TodayView() {
               </ul>
               {view.routines.length === 0 && (
                 <div className="m-auto text-center">
-                  <p className="mb-3 text-muted">Things you do every day live here.</p>
-                  <button type="button" className="btn" onClick={() => askAgent("Every day, remind me to ")}>
-                    Add one
-                  </button>
+                  <p className="mb-3 text-muted">
+                    {view.laterRoutines ? `Nothing to repeat today. ${view.laterRoutines} coming up.` : "Things you do every day live here."}
+                  </p>
+                  {view.laterRoutines ? (
+                    <Link href="/todos?view=list" className="btn">
+                      See them
+                    </Link>
+                  ) : (
+                    <button type="button" className="btn" onClick={() => askAgent("Every day, remind me to ")}>
+                      Add one
+                    </button>
+                  )}
                 </div>
               )}
             </Panel>

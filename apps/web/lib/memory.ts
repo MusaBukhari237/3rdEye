@@ -128,6 +128,13 @@ export interface Placed {
   y: number;
 }
 
+/** The map shows what the owner knows, not the folder guides and templates that come with the vault. */
+export function knowledgeOnly(graph: MemoryGraph): MemoryGraph {
+  const keep = (path: string) => !/(^|\/)(README|AGENTS)\.md$|^90-system\//i.test(path);
+  const nodes = graph.nodes.filter((n) => keep(n.path));
+  return nodes.length ? { nodes, edges: graph.edges.filter(([a, b]) => keep(a) && keep(b)) } : graph;
+}
+
 /** One note in the middle, the ones it touches around it. */
 export function layoutAround(graph: MemoryGraph, center: string, width: number, height: number): Placed[] {
   const others = graph.nodes.filter((n) => n.path !== center);

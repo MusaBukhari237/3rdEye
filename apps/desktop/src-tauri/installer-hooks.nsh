@@ -4,6 +4,8 @@ Var OldMusaHomeAutostart
 !define CURRENT_USER_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 
 !macro NSIS_HOOK_PREINSTALL
+  ; The app adds folder links here on its first start. Start clean so nothing of an older version stays.
+  RMDir /r "$INSTDIR\server"
   ReadRegStr $OldMusaHomeAutostart HKCU "${CURRENT_USER_RUN}" "Musa Home"
   ReadRegStr $0 HKCU "${MUSA_HOME_UNINSTALL}" "InstallLocation"
   ${If} $0 != ""
@@ -33,4 +35,9 @@ Var OldMusaHomeAutostart
   ${If} $OldMusaHomeAutostart != ""
     WriteRegStr HKCU "${CURRENT_USER_RUN}" "3rdEye" '$\"$INSTDIR\thirdeye.exe$\" --hidden'
   ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  RMDir /r "$INSTDIR\server"
+  RMDir "$INSTDIR"
 !macroend

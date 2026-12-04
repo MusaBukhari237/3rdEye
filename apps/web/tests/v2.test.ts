@@ -173,6 +173,7 @@ describe("covers", () => {
   it("makes a gist from the description when there is none", () => {
     expect(gistOf(todo({ gist: "Why" }))).toBe("Why");
     expect(gistOf(todo({ description: "https://a.b\n\n- **Account** is on [[x|the invoice]]" }))).toBe("Account is on the invoice");
+    expect(gistOf(todo({ description: "Security work:\n- Rotate sessions" }))).toBe("Rotate sessions");
     expect(gistOf(todo())).toBe("");
   });
 });
