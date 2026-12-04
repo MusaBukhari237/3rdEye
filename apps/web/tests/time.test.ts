@@ -16,9 +16,10 @@ const NY = "America/New_York";
 
 describe("time zones", () => {
   it("falls back to the time zone of the device for bad values", () => {
+    const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
     expect(isValidTimeZone("Mars/Base")).toBe(false);
-    expect(safeTimeZone("Mars/Base")).toBe(KHI);
-    expect(safeTimeZone(undefined)).toBe(KHI);
+    expect(safeTimeZone("Mars/Base")).toBe(device);
+    expect(safeTimeZone(undefined)).toBe(device);
     expect(safeTimeZone(NY)).toBe(NY);
   });
 
