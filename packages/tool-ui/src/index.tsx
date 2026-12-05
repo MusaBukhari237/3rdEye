@@ -318,7 +318,7 @@ export function SetupPage({ title, children }: { title: string; children: Compon
 
 /** "You already connected this": one click instead of signing in again. Shows nothing when there is nothing to offer. */
 export function Ways({ get, use, onUsed, or }: { get: () => Promise<Way[]>; use: (way: string) => Promise<unknown>; onUsed: () => void; or?: string }) {
-  const { data, load } = useData(get);
+  const { data, error, load } = useData(get);
   const { busy, run } = useDo();
   const waiting = useRef("");
   const start = (way: Way, again = false) =>
@@ -339,6 +339,7 @@ export function Ways({ get, use, onUsed, or }: { get: () => Promise<Way[]>; use:
     addEventListener("focus", back);
     return () => removeEventListener("focus", back);
   }, [data]);
+  if (error) return <Problem text={error} onRetry={() => void load()} />;
   if (!data?.length) return null;
   return (
     <section class="te-ways">

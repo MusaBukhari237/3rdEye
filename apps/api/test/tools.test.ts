@@ -57,6 +57,21 @@ function archive(name: string, kind = "0", size = 1) {
 }
 
 describe("tool host", () => {
+  test("lists connected apps from a tool worker with an optional refresh argument", async () => {
+    const app = testApp();
+    const { body: link, status } = await app.request("POST", "/apps", { type: "custom", name: "Work", command: process.execPath });
+    expect(status).toBe(201);
+    const { dir } = fixture(`
+      export default { methods: { list: (ctx, input) => ctx.apps.list(input?.refresh) } };
+    `, { permissions: ["apps"] });
+    await add(app, dir);
+    const request = (params?: unknown) => app.request("POST", "/tools/test-tool/rpc", { method: "list", params });
+    const listed = await request();
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+    expect(listed.body.result).toEqual([expect.objectContaining({ id: link.id, name: "Work" })]);
+    expect((await request({ refresh: "invalid" })).status).toBe(400);
+  });
+
   test("inspects before adding, signs pages, refuses path escapes and revokes when switched off", async () => {
     const app = testApp();
     const { dir } = fixture("export default {}");

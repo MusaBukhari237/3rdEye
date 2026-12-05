@@ -3,8 +3,8 @@ import { escapeHtml, safeBody, trimReply } from "./imap.ts";
 import type { FullMail, Person } from "./types.ts";
 
 const providers = [
-  { id: "gmail", name: "Gmail", logo: "gmail", aliases: ["googlemail"] },
-  { id: "outlook", name: "Outlook", logo: "outlook", aliases: ["microsoftoutlook"] },
+  { id: "gmail", name: "Gmail", logo: "gmail", aliases: ["googlemail"], multiple: true },
+  { id: "outlook", name: "Outlook", logo: "outlook", aliases: ["microsoftoutlook"], multiple: true },
 ];
 
 type DirectActions = { list: string; read: string; mark: string; unread?: string };
@@ -148,7 +148,8 @@ export async function listLinked(ctx: ToolContext, account: LinkedMail, id: stri
     value = await act(ctx, account, "OUTLOOK_SEARCH_MESSAGES", { query: terms, size: limit }, "search_messages");
   } else {
     value = await act(ctx, account, "OUTLOOK_LIST_MAIL_FOLDER_MESSAGES", {
-      folder_id: "inbox", top: limit, ...(input.since ? { filter: "receivedDateTime ge " + input.since } : {}),
+      [account.way.toolkit ? "mail_folder_id" : "folder_id"]: "inbox", top: limit,
+      ...(input.since ? { filter: "receivedDateTime ge " + input.since } : {}),
     }, "list_messages");
   }
   return mailRows(value).slice(0, limit).flatMap((row) => {
@@ -185,7 +186,7 @@ export async function linkedUnread(ctx: ToolContext, account: LinkedMail) {
   const google = account.way.service === "gmail";
   const detail = appObject(await act(ctx, account,
     google ? "GMAIL_GET_LABEL" : "OUTLOOK_GET_MAIL_FOLDER",
-    google ? { user_id: "me", label_id: "INBOX" } : { folder_id: "inbox" },
+    google ? { user_id: "me", label_id: "INBOX" } : { [account.way.toolkit ? "mail_folder_id" : "folder_id"]: "inbox" },
     google ? "get_label" : "get_mail_folder",
   ));
   const value = detail.messagesUnread ?? detail.unreadItemCount;

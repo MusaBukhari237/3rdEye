@@ -26,6 +26,10 @@ const toolkitQueries = {
 } as const;
 const toolkitStates = z.object({ toolkit_connection_statuses: z.array(z.object({
   toolkit: z.string(), has_active_connection: z.boolean(),
+  accounts: z.array(z.object({
+    id: z.string().regex(/^[a-z0-9_-]{1,100}$/i), status: z.string(), alias: z.string().nullish(),
+    user_info: z.object({ email: z.string().nullish(), mail: z.string().nullish(), user_principal_name: z.string().nullish() }).nullish(),
+  })).nullish().catch(undefined),
 })).max(100) });
 function resultData(value: unknown): unknown {
   const envelope = z.object({ structuredContent: z.unknown().optional(),
@@ -254,7 +258,8 @@ export class Apps {
         } catch { /* Some Composio endpoints do not provide an account list. */ }
       }
       const discover = tools.find((tool) => tool.name === "COMPOSIO_SEARCH_TOOLS");
-      const missing = Object.entries(toolkitQueries).filter(([slug]) => !listed || !inside.some((item) => item.id.toLowerCase() === slug));
+      const missing = Object.entries(toolkitQueries).filter(([slug]) => !listed || slug === "gmail" || slug === "outlook" ||
+        !inside.some((item) => item.id.toLowerCase() === slug));
       if (link.type === "composio" && discover && missing.length &&
           !(JSON.parse(row.disabled) as string[]).includes(discover.name)) {
         try {
@@ -267,7 +272,12 @@ export class Apps {
             const discovered = parsed.data.toolkit_connection_statuses.flatMap((item) => {
               const key = item.toolkit.toLowerCase();
               if (!missing.some(([slug]) => slug === key)) return [];
-              return [{ id: key, name: toolkitQueries[key as keyof typeof toolkitQueries][0], logo: key, connected: item.has_active_connection }];
+              const accounts = item.accounts?.filter((account) => account.status.toLowerCase() === "active").map((account) => ({
+                id: account.id,
+                label: this.clean(row, account.user_info?.email || account.user_info?.mail || account.user_info?.user_principal_name || account.alias || "").replace(/[\r\n]/g, " ").slice(0, 180),
+              }));
+              return [{ id: key, name: toolkitQueries[key as keyof typeof toolkitQueries][0], logo: key,
+                connected: item.has_active_connection, accounts: accounts ?? [] }];
             });
             const updated = new Map(inside.map((item) => [item.id.toLowerCase(), item]));
             for (const item of discovered) updated.set(item.id, { ...updated.get(item.id), ...item });

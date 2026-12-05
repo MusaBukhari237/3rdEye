@@ -111,7 +111,8 @@ export async function toolCall(host: ToolHost, ctx: AppContext, row: ToolRow, me
     case "apps.list": {
       need("apps");
       if (!ctx.apps) throw new HttpError(503, "Apps are still getting ready. Try again.");
-      if (first !== undefined) await ctx.apps.check(validate(z.uuid(), first));
+      // Worker IPC serializes an omitted optional argument in an array as null.
+      if (first != null) await ctx.apps.check(validate(z.uuid(), first));
       return ctx.apps.state().links.filter((link) => link.on).map(({ id, type, name, status, inside, account, logo }) =>
         ({ id, type, name, status, inside, account, logo }));
     }

@@ -41,7 +41,9 @@ test("reads inbox results through Apps and only changes the unread label", async
 });
 
 test("refreshes a partial Composio toolkit list and imports Gmail and Outlook", async () => {
-  const gmail = { id: "gmail", name: "Gmail", connected: true, account: "work@example.test" };
+  const gmail = { id: "gmail", name: "Gmail", connected: true, accounts: [
+    { id: "gmail-work", label: "work@example.test" }, { id: "gmail-personal", label: "personal@example.test" },
+  ] };
   const outlook = { id: "outlook", name: "Outlook", connected: true };
   const calls: string[] = [];
   const ctx = { apps: {
@@ -49,16 +51,23 @@ test("refreshes a partial Composio toolkit list and imports Gmail and Outlook", 
       inside: refresh === "app" ? [gmail, outlook] : [gmail] }],
     use: async (_app: string, action: string, args: Record<string, unknown>) => {
       if (action === "COMPOSIO_GET_TOOL_SCHEMAS") return {};
-      const [tool] = args.tools as { tool_slug: string; arguments: Record<string, unknown> }[];
+      const [tool] = args.tools as { tool_slug: string; arguments: Record<string, unknown>; account?: string }[];
       calls.push(tool!.tool_slug);
+      if (tool!.tool_slug === "GMAIL_GET_PROFILE") {
+        assert.equal(tool!.account, "gmail-personal");
+        return { data: { emailAddress: "personal@example.test" } };
+      }
       if (tool!.tool_slug === "OUTLOOK_GET_PROFILE") return { data: { user_principal_name: "outlook@example.test" } };
-      assert.deepEqual(tool!.arguments, { folder_id: "inbox", top: 15 });
+      assert.deepEqual(tool!.arguments, { mail_folder_id: "inbox", top: 15 });
       return { data: { value: [{ id: "message", subject: "Outlook inbox", isRead: true }] } };
     },
   } } as unknown as ToolContext;
   const ways = await mailWays(ctx);
-  assert.deepEqual(ways.map(({ way }) => [way.id, way.ready]), [["app/gmail", true], ["app/outlook", true]]);
-  assert.equal(await mailboxAddress(ctx, ways[1]!), "outlook@example.test");
-  assert.equal((await listLinked(ctx, ways[1]!, "mailbox", {}))[0]?.mail.subject, "Outlook inbox");
-  assert.deepEqual(calls, ["OUTLOOK_GET_PROFILE", "OUTLOOK_LIST_MAIL_FOLDER_MESSAGES"]);
+  assert.deepEqual(ways.map(({ way }) => [way.id, way.ready]), [
+    ["app/gmail/gmail-work", true], ["app/gmail/gmail-personal", true], ["app/outlook", true],
+  ]);
+  assert.equal(await mailboxAddress(ctx, ways[1]!), "personal@example.test");
+  assert.equal(await mailboxAddress(ctx, ways[2]!), "outlook@example.test");
+  assert.equal((await listLinked(ctx, ways[2]!, "mailbox", {}))[0]?.mail.subject, "Outlook inbox");
+  assert.deepEqual(calls, ["GMAIL_GET_PROFILE", "OUTLOOK_GET_PROFILE", "OUTLOOK_LIST_MAIL_FOLDER_MESSAGES"]);
 });

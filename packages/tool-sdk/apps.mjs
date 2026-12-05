@@ -35,7 +35,8 @@ export async function appWays(ctx, providers, used = [], refresh) {
   if (!refresh) {
     for (const link of links) {
       if (link.type !== "composio" || link.status !== "ready" ||
-          providers.every((provider) => link.inside.some((part) => normalized(part.id) === provider.id))) continue;
+          providers.every((provider) => link.inside.some((part) => normalized(part.id) === provider.id &&
+            (!provider.multiple || !part.connected || part.accounts !== undefined)))) continue;
       links = await ctx.apps.list(link.id).catch(() => links);
     }
   }
@@ -46,9 +47,16 @@ export async function appWays(ctx, providers, used = [], refresh) {
         const provider = providers.find((item) => item.id === normalized(part.id));
         if (!provider) continue;
         const id = link.id + "/" + provider.id;
-        if (used.includes(id)) continue;
-        found.push({ id, app: link.id, service: provider.id, toolkit: true, name: part.name || provider.name,
-          logo: provider.logo, through: link.name, account: part.account ?? "", ready: part.connected && link.status === "ready" });
+        const way = { id, app: link.id, service: provider.id, toolkit: true, name: part.name || provider.name,
+          logo: provider.logo, through: link.name, account: part.account ?? "", ready: part.connected && link.status === "ready" };
+        const accounts = provider.multiple && way.ready ? part.accounts ?? [] : [];
+        if (accounts.length) {
+          if (accounts.length === 1 && used.includes(id)) continue;
+          for (const account of accounts) {
+            const key = id + "/" + account.id;
+            if (!used.includes(key)) found.push({ ...way, id: key, accountId: account.id, account: account.label });
+          }
+        } else if (!used.includes(id)) found.push(way);
       }
     } else {
       const provider = providers.find((item) => [item.id, ...item.aliases ?? []].some((name) =>
@@ -64,12 +72,12 @@ export async function appWays(ctx, providers, used = [], refresh) {
 }
 
 export async function chooseWay(ctx, providers, id) {
-  if (typeof id !== "string" || id.length > 110) throw new Error("Choose a connected account.");
+  if (typeof id !== "string" || id.length > 205) throw new Error("Choose a connected account.");
   let way = (await appWays(ctx, providers)).find((way) => way.id === id);
   if (!way) throw new Error("This account is no longer available in Settings.");
   if (!way.ready) {
     way = (await appWays(ctx, providers, [], way.app)).find((item) => item.id === id) ?? way;
-    if (!way.ready) return way.toolkit ? ctx.apps.connect(way.app, way.service) : { sign_in: "/settings?tab=apps" };
+    if (!way.ready) return way.toolkit ? ctx.apps.connect(way.app, way.service) : { sign_in: "/settings#apps" };
   }
   return way;
 }
@@ -109,7 +117,8 @@ async function appArguments(ctx, way, slug, input) {
 
 export async function useWay(ctx, way, slug, input, direct = slug, adapt = false) {
   if (way.toolkit) return appPayload(await ctx.apps.use(way.app, "COMPOSIO_MULTI_EXECUTE_TOOL", {
-    tools: [{ tool_slug: slug, arguments: adapt ? await appArguments(ctx, way, slug, input) : input }], sync_response_to_workbench: false,
+    tools: [{ tool_slug: slug, arguments: adapt ? await appArguments(ctx, way, slug, input) : input,
+      ...(way.accountId ? { account: way.accountId } : {}) }], sync_response_to_workbench: false,
   }));
   return appPayload(await ctx.apps.use(way.app, direct, input));
 }
