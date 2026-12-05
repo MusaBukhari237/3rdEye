@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { isPublicPath, SESSION_COOKIE, verifySessionToken } from "@/lib/session";
+import { isAppOAuthReturn, isPublicPath, SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 import { secureCookie, standaloneMode } from "@/app/api/proxy/request-security";
 
 function redirectTo(request: NextRequest, path: string) {
@@ -21,7 +21,7 @@ export async function middleware(request: NextRequest) {
       return redirectTo(request, "/setup");
     }
   }
-  if (isPublicPath(pathname)) return NextResponse.next();
+  if (isPublicPath(pathname) || isAppOAuthReturn(request.method, pathname)) return NextResponse.next();
   if (await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {

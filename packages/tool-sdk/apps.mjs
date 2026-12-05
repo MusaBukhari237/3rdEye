@@ -34,7 +34,8 @@ export async function appWays(ctx, providers, used = [], refresh) {
   let links = await ctx.apps.list(refresh);
   if (!refresh) {
     for (const link of links) {
-      if (link.type !== "composio" || link.status !== "ready" || link.inside.length) continue;
+      if (link.type !== "composio" || link.status !== "ready" ||
+          providers.every((provider) => link.inside.some((part) => normalized(part.id) === provider.id))) continue;
       links = await ctx.apps.list(link.id).catch(() => links);
     }
   }

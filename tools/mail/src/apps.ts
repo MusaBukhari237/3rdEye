@@ -47,14 +47,15 @@ export async function chooseMailbox(ctx: ToolContext, id: string) {
 }
 
 async function act(ctx: ToolContext, linked: LinkedMail, slug: string, input: Record<string, unknown>, direct: string) {
-  return useWay(ctx, linked.way, slug, input, direct);
+  return useWay(ctx, linked.way, slug, input, direct, true);
 }
 
 export async function mailboxAddress(ctx: ToolContext, account: LinkedMail) {
   if (account.actions) return text(account.way.account, 180);
   const google = account.way.service === "gmail";
   const result = appObject(await act(ctx, account, google ? "GMAIL_GET_PROFILE" : "OUTLOOK_GET_PROFILE", google ? { user_id: "me" } : {}, "get_profile"));
-  return text(result.emailAddress || result.mail || result.email || result.userPrincipalName || account.way.account, 180);
+  return text(result.emailAddress || result.email_address || result.mail || result.email || result.userPrincipalName || result.user_principal_name, 180)
+    || text(account.way.account, 180);
 }
 
 function person(value: unknown): Person {

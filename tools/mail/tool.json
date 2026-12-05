@@ -1,7 +1,7 @@
 {
   "id": "mail",
   "name": "Mail",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "app": "3.0.0",
   "tagline": "Your inbox in ten seconds.",
   "about": "Your mailboxes, read for you and told back in plain words.\n\n**Glance** shows who is waiting and what can wait. **Brief** gives every group a line or two. **Detail** has the parts that matter, with the mail itself one tap away.\n\n- Several mailboxes in one place, from Gmail, iCloud, Yahoo, Fastmail or your own domain\n- Sign-in codes, bills and dates are picked out\n- It knows which to-dos you already have for a mail\n- Ask about anything you see, or pick a few mails and talk about those\n\nIt reads, and marks as read when you say so. It never sends, moves or deletes anything.",

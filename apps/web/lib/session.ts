@@ -66,3 +66,8 @@ export function isPublicPath(pathname: string): boolean {
   // Tool files and MCP check their own token.
   return PUBLIC_PATHS.has(pathname) || pathname.startsWith("/t/") || pathname === "/mcp" || /^\/(wall|art|logos)\/[\w/-]+\.(webp|svg)$/.test(pathname);
 }
+
+// The provider may open a different browser. The API validates and consumes OAuth state.
+export function isAppOAuthReturn(method: string, pathname: string): boolean {
+  return method === "GET" && pathname === "/api/proxy/apps/return";
+}

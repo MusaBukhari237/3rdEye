@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { forward } from "@/lib/proxy";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
+import { isAppOAuthReturn, SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 import { sameOriginRequest, secureCookie } from "../request-security";
 
 export const runtime = "nodejs";
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 async function handle(request: NextRequest): Promise<Response> {
-  const jar = await cookies();
-  if (!(await verifySessionToken(jar.get(SESSION_COOKIE)?.value))) {
+  const oauthReturn = isAppOAuthReturn(request.method, request.nextUrl.pathname);
+  if (!oauthReturn && !(await verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value))) {
     return Response.json({ error: "Not logged in" }, { status: 401 });
   }
 
@@ -20,10 +20,11 @@ async function handle(request: NextRequest): Promise<Response> {
     return Response.json({ error: "Cross-site request refused" }, { status: 403 });
   }
 
-  const path = request.nextUrl.pathname.replace(/^\/api\/proxy\/?/, "");
   const apiUrl = process.env.API_URL;
   if (!apiUrl) return Response.json({ error: "API_URL is not set" }, { status: 503 });
+  if (oauthReturn) return forward(request, apiUrl, null, "apps/return");
 
+  const path = request.nextUrl.pathname.replace(/^\/api\/proxy\/?/, "");
   const token = process.env.API_TOKEN;
   if (!token) return Response.json({ error: "API_TOKEN is not set" }, { status: 503 });
   return forward(request, apiUrl, token, path, `${secureCookie(request.headers) ? "https" : "http"}://${request.headers.get("host")}`);

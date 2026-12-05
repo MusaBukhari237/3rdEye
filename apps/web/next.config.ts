@@ -26,6 +26,7 @@ const config: NextConfig = {
       },
       // Tool pages live in a frame inside the app; nothing else may be framed.
       { source: "/((?!t/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      { source: "/api/proxy/apps/return", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
