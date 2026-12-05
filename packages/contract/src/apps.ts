@@ -40,7 +40,8 @@ export interface AppLink {
   /** What happens before it changes something there. Reading never asks. Chats with full access don't ask at all. */
   ask: "changes" | "always" | "never";
   /** Composio only: the apps connected inside it. */
-  inside: { id: string; name: string; logo: string; connected: boolean; account?: string }[];
+  inside: { id: string; name: string; logo: string; connected: boolean; account?: string;
+    accounts?: { id: string; label: string }[] }[];
   used_at: string;
 }
 

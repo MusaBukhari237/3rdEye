@@ -10,10 +10,12 @@ import { AppConnection, safeFetch, type Target } from "./connection.js";
 import { plainDisplay, safeDisplay } from "../agents/turn.js";
 import { recordActivity } from "../repo/activity.js";
 
+const toolkitAccount = z.object({ status: z.string().optional(), account: z.string().max(180).optional(),
+  email: z.string().max(180).optional(), displayName: z.string().max(180).optional() }).nullish();
 const toolkit = z.object({
   slug: z.string().regex(/^[a-z0-9_]{1,64}$/i), name: z.string().max(100),
-  connection: z.object({ is_active: z.boolean().optional() }).optional(),
-  connected_account: z.object({ status: z.string(), account: z.string().max(180).optional(), email: z.string().max(180).optional() }).nullish(),
+  connection: z.object({ is_active: z.boolean().optional(), connected_account: toolkitAccount }).nullish(),
+  connected_account: toolkitAccount,
 });
 const toolkitList = z.object({ items: z.array(toolkit).max(200) });
 const toolkitQueries = {
@@ -24,6 +26,10 @@ const toolkitQueries = {
 } as const;
 const toolkitStates = z.object({ toolkit_connection_statuses: z.array(z.object({
   toolkit: z.string(), has_active_connection: z.boolean(),
+  accounts: z.array(z.object({
+    id: z.string().regex(/^[a-z0-9_-]{1,100}$/i), status: z.string(), alias: z.string().nullish(),
+    user_info: z.object({ email: z.string().nullish(), mail: z.string().nullish(), user_principal_name: z.string().nullish() }).nullish(),
+  })).nullish().catch(undefined),
 })).max(100) });
 function resultData(value: unknown): unknown {
   const envelope = z.object({ structuredContent: z.unknown().optional(),
@@ -234,33 +240,48 @@ export class Apps {
       const tools = await connection.list();
       const link = this.link(this.row(id));
       let inside = link.inside;
+      let listed = false;
       const listToolkits = tools.find((tool) => tool.name === "COMPOSIO_LIST_TOOLKITS");
       if (link.type === "composio" && listToolkits && !(JSON.parse(row.disabled) as string[]).includes(listToolkits.name)) {
         try {
           const value = await connection.use(listToolkits.name, {});
           const parsed = toolkitList.safeParse(resultData(value));
-          if (parsed.success) inside = parsed.data.items.map((item) => ({
-            id: item.slug, name: this.clean(row, item.name).replace(/[\r\n]/g, " "), logo: item.slug,
-            connected: item.connection?.is_active ?? item.connected_account?.status.toLowerCase() === "active",
-            account: this.clean(row, item.connected_account?.account ?? item.connected_account?.email ?? ""),
-          }));
+          if (parsed.success) inside = parsed.data.items.map((item) => {
+            const account = item.connection?.connected_account ?? item.connected_account;
+            return {
+              id: item.slug.toLowerCase(), name: this.clean(row, item.name).replace(/[\r\n]/g, " "), logo: item.slug.toLowerCase(),
+              connected: item.connection?.is_active ?? account?.status?.toLowerCase() === "active",
+              account: this.clean(row, account?.email ?? account?.account ?? account?.displayName ?? ""),
+            };
+          });
+          listed = parsed.success;
         } catch { /* Some Composio endpoints do not provide an account list. */ }
       }
       const discover = tools.find((tool) => tool.name === "COMPOSIO_SEARCH_TOOLS");
-      if (link.type === "composio" && discover && !inside.length &&
+      const missing = Object.entries(toolkitQueries).filter(([slug]) => !listed || slug === "gmail" || slug === "outlook" ||
+        !inside.some((item) => item.id.toLowerCase() === slug));
+      if (link.type === "composio" && discover && missing.length &&
           !(JSON.parse(row.disabled) as string[]).includes(discover.name)) {
         try {
           const result = await connection.use(discover.name, {
-            queries: Object.values(toolkitQueries).map(([, use_case]) => ({ use_case })),
+            queries: missing.map(([, [, use_case]]) => ({ use_case })),
             session: { generate_id: true },
           });
           const parsed = toolkitStates.safeParse(resultData(result));
           if (parsed.success) {
-            inside = parsed.data.toolkit_connection_statuses.flatMap((item) => {
+            const discovered = parsed.data.toolkit_connection_statuses.flatMap((item) => {
               const key = item.toolkit.toLowerCase();
-              if (!Object.hasOwn(toolkitQueries, key)) return [];
-              return [{ id: key, name: toolkitQueries[key as keyof typeof toolkitQueries][0], logo: key, connected: item.has_active_connection }];
+              if (!missing.some(([slug]) => slug === key)) return [];
+              const accounts = item.accounts?.filter((account) => account.status.toLowerCase() === "active").map((account) => ({
+                id: account.id,
+                label: this.clean(row, account.user_info?.email || account.user_info?.mail || account.user_info?.user_principal_name || account.alias || "").replace(/[\r\n]/g, " ").slice(0, 180),
+              }));
+              return [{ id: key, name: toolkitQueries[key as keyof typeof toolkitQueries][0], logo: key,
+                connected: item.has_active_connection, accounts: accounts ?? [] }];
             });
+            const updated = new Map(inside.map((item) => [item.id.toLowerCase(), item]));
+            for (const item of discovered) updated.set(item.id, { ...updated.get(item.id), ...item });
+            inside = [...updated.values()];
           }
         } catch { /* Account details are optional when the link only exposes direct actions. */ }
       }

@@ -93,7 +93,8 @@ function Setup() {
           })}>Disconnect</Button>
         </div>
       ))}
-      <Ways get={() => call("ways")} use={(way) => call("accounts.addWay", { way })} onUsed={() => void setExamples(false).then(accounts.load)} or="or sign in here" />
+      <Ways get={() => call("ways")} use={(way) => call("accounts.addWay", { way })} onUsed={() => void setExamples(false).then(accounts.load)} />
+      <p class="te-muted te-small">To use Gmail or Outlook through Composio, connect it in <button type="button" class="setup-quiet" onClick={() => void te.open("/settings#apps")}>Settings → Apps</button>, then choose the mailbox here.</p>
       <form onSubmit={look}>
         <label class="setup-field">
           {have.length ? "Another address" : "Your email address"}

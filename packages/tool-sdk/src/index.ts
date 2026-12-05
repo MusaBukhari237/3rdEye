@@ -224,8 +224,8 @@ export interface Way {
 /** What adding a way answers when it needs a sign-in first. Try again when the owner is back. */
 export interface WaySignIn { sign_in: string }
 
-export interface WayProvider { id: string; name: string; logo: string; aliases?: string[] }
-export interface ConnectedWay extends Way { app: string; service: string; toolkit: boolean }
+export interface WayProvider { id: string; name: string; logo: string; aliases?: string[]; multiple?: boolean }
+export interface ConnectedWay extends Way { app: string; service: string; toolkit: boolean; accountId?: string }
 export declare function appObject(value: unknown): Record<string, unknown>;
 export declare function appPayload(result: unknown): unknown;
 export declare function appWays(ctx: ToolContext, providers: readonly WayProvider[], used?: string[], refresh?: string): Promise<ConnectedWay[]>;

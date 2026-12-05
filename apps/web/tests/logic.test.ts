@@ -8,7 +8,7 @@ import { brandOf, logoOf } from "@/lib/logo";
 import { recentlyDue } from "@/lib/notifications";
 import { checkPassword } from "@/lib/password";
 import { forward, targetUrl } from "@/lib/proxy";
-import { createSessionToken, isPublicPath, safeNextPath, verifySessionToken } from "@/lib/session";
+import { createSessionToken, isAppOAuthReturn, isPublicPath, safeNextPath, verifySessionToken } from "@/lib/session";
 import { applyPatch, filterTodos, groupByProject, patchToday } from "@/lib/todos";
 
 const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
@@ -37,6 +37,13 @@ const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+it("only exempts the OAuth callback GET from web session checks", () => {
+  expect(isAppOAuthReturn("GET", "/api/proxy/apps/return")).toBe(true);
+  expect(isAppOAuthReturn("POST", "/api/proxy/apps/return")).toBe(false);
+  expect(isAppOAuthReturn("GET", "/api/proxy/apps")).toBe(false);
+  expect(isAppOAuthReturn("GET", "/api/proxy/apps/return/other")).toBe(false);
+});
 
 describe("todos", () => {
   const list = [
