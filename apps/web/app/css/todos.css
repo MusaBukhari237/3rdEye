@@ -1,0 +1,34 @@
+/* To-dos. */
+
+.todo-tile {
+  container: tile / size;
+}
+
+@container tile (min-aspect-ratio: 19 / 10) {
+  .todo-words {
+    max-width: 60%;
+  }
+}
+
+.arrange {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  max-width: 15rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--solid) 80%, transparent);
+  box-shadow: inset 0 1px 0 var(--edge), var(--shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  transition: background-color 0.15s;
+}
+
+.arrange:hover,
+.arrange[aria-expanded="true"] {
+  background: var(--solid);
+}

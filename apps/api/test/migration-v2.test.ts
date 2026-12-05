@@ -35,13 +35,15 @@ it("migrates a populated v1 file without changing existing rows and settings", (
     try {
       expect(db.pragma("user_version", { simple: true })).toBe(MIGRATIONS.length);
       for (const [table, row] of before) {
+        // Captures lost their kind: it is worked out from what is in them.
+        if (table === "captures") delete (row as { kind?: string }).kind;
         expect(db.prepare(`SELECT * FROM ${table}`).get()).toMatchObject(table === "todos" ? { ...row, source: "me" } : row);
       }
       expect(getTodo(db, "t")).toMatchObject({
         title: "Keep this", gist: "", stage: "todo", cover: "", steps: [], repeat: null, series_id: null,
         done_at: date, reminded_at: date,
       });
-      expect(getSettings(db)).toMatchObject({ timezone: "Europe/London", "heartbeat.times": ["09:00", "18:00"], "owner.name": "" });
+      expect(getSettings(db)).toMatchObject({ timezone: "Europe/London", "heartbeat.slots": [{ time: "09:00", off: [] }, { time: "18:00", off: [] }], "owner.name": "" });
       expect(db.pragma("integrity_check", { simple: true })).toBe("ok");
     } finally {
       db.close();
@@ -81,7 +83,7 @@ it("keeps v2 columns, indexes, triggers, references and undo snapshots through t
     old.close();
     const db = openDatabase(file);
     try {
-      expect(db.prepare("SELECT rowid, * FROM todos WHERE id = 't'").get()).toEqual({ ...fullRow, source: "me" });
+      expect(db.prepare("SELECT rowid, * FROM todos WHERE id = 't'").get()).toEqual({ ...fullRow, source: "me", thumb: null, origin: null });
       expect(getTodo(db, "other").source).toBe("hq");
       expect(getSettings(db)["owner.name"]).toBe("Example Owner");
       expect(db.prepare("SELECT todo FROM links").pluck().get()).toBe("t");

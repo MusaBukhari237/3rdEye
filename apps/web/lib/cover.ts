@@ -1,13 +1,14 @@
 // The picture and colour of a to-do: what makes it recognisable at a glance.
 import { COVER_ART, type CoverArt, type Todo } from "@thirdeye/contract";
+import type { Thumb } from "@thirdeye/contract/live";
 
-/** Backdrop colour of each illustration in /public/art. */
+/** Backdrop colour of each scene in /public/art, a little deeper where white text would not read. */
 export const ART_TINT: Record<CoverArt, string> = {
-  bill: "#0091fc", call: "#10c7d5", car: "#ca2e50", chat: "#595ffa", code: "#0939ab", delivery: "#ea8f5c",
-  design: "#9f28d1", document: "#455de9", email: "#2f88f8", food: "#e64126", health: "#4ecdb6", home: "#a0aff5",
-  idea: "#fa9c1c", launch: "#ca33dc", meeting: "#8f73dc", money: "#3a9e39", people: "#f68472", plant: "#8edc6c",
-  reading: "#f2ac5a", repair: "#6b84a4", routine: "#6eeee1", security: "#597521", server: "#17719f",
-  shopping: "#e53e63", study: "#4b43e8", travel: "#1393da", video: "#f65463", writing: "#e4dd2d",
+  bill: "#0091fc", call: "#07b9d0", car: "#d32959", chat: "#5d70fb", code: "#0338c1", delivery: "#e0764a",
+  design: "#a22be1", document: "#4869f4", email: "#2f8ef8", food: "#f04c2b", health: "#2fb8a8", home: "#8797f0",
+  idea: "#f58a14", launch: "#c935ed", meeting: "#8d74e9", money: "#2f9c36", people: "#f27a68", plant: "#5fc24c",
+  reading: "#eb9d3c", repair: "#6283b0", routine: "#27bfc9", security: "#4a7320", server: "#0e8cbb", shopping: "#ea3f6c",
+  study: "#5157f8", travel: "#1393e4", video: "#f94b79", writing: "#d3b51a",
 };
 
 /** The word that comes first in the text decides ("Call the bank" is a call); on a tie, the order here. */
@@ -58,23 +59,17 @@ function anyArt(text: string): CoverArt {
   return calm[hash % calm.length]!;
 }
 
-export interface Cover {
-  src: string;
-  tint: string;
-  /** Built-in illustrations have a plain backdrop, so cards can extend them sideways. */
-  art: CoverArt | null;
-}
-
-export const artCover = (art: CoverArt): Cover => ({ src: `/art/${art}.webp`, tint: ART_TINT[art], art });
-
-export function coverOf(todo: Pick<Todo, "title" | "cover" | "project" | "gist" | "repeat">): Cover {
+/** What to draw for a to-do: its own thumbnail, an older cover, or the closest built-in scene. */
+export function thumbOf(todo: Pick<Todo, "title" | "cover" | "project" | "gist" | "repeat"> & Partial<Pick<Todo, "thumb">>): Thumb {
+  if (todo.thumb) return todo.thumb;
   const cover = todo.cover ?? "";
+  if (cover.startsWith("/files/")) return { kind: "image", url: cover };
   const named = cover.startsWith("art:") ? cover.slice(4) : "";
-  if ((COVER_ART as readonly string[]).includes(named)) return artCover(named as CoverArt);
-  if (cover.startsWith("/files/")) return { src: `/api/proxy${cover}`, tint: "#28408f", art: null };
-  return artCover(
-    guessArt(todo.title) ?? guessArt(`${todo.project} ${todo.gist ?? ""}`) ?? (todo.repeat ? "routine" : anyArt(todo.title)),
-  );
+  if ((COVER_ART as readonly string[]).includes(named)) return { kind: "art", name: named };
+  return {
+    kind: "art",
+    name: guessArt(todo.title) ?? guessArt(`${todo.project} ${todo.gist ?? ""}`) ?? (todo.repeat ? "routine" : anyArt(todo.title)),
+  };
 }
 
 /** First plain sentence of the description, for to-dos that have no gist yet. */

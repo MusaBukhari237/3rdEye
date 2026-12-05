@@ -1,0 +1,112 @@
+{
+  "id": "whatsapp",
+  "name": "WhatsApp",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "Every chat that needs you, and no scrolling.",
+  "about": "What people said while you were away, sorted by who is waiting for you.\n\n- Several numbers side by side\n- Voice notes become text, so you can read them in a meeting\n- It checks your to-dos and notes, so it won't tell you what you already know\n- Open any chat and read it here, quietly: nobody sees that you did\n- Leave out any chat you want to keep private\n\nIt only reads. It can't send a message.\n\nWhatsApp has no official way for personal apps to read your chats, so this works like WhatsApp Web on a linked device. Use it for your own chats.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "message",
+  "cover": "cover.webp",
+  "tint": "#0c8a54",
+  "category": "inbox",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "WhatsApp"
+  },
+  "widgets": [
+    {
+      "id": "brief",
+      "title": "WhatsApp",
+      "entry": "ui/widget.html",
+      "size": "wide"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Catches up on chats and voice notes"
+  },
+  "server": "server.mjs",
+  "setup": {
+    "entry": "ui/setup.html"
+  },
+  "settings": [
+    {
+      "key": "voice",
+      "label": "Turn voice notes into text",
+      "help": "Uses the model you chose for voice.",
+      "type": "toggle",
+      "default": true,
+      "main": true
+    },
+    {
+      "key": "groups",
+      "label": "Groups",
+      "type": "choice",
+      "options": [
+        {
+          "value": "all",
+          "label": "All groups"
+        },
+        {
+          "value": "mentions",
+          "label": "Only when someone mentions me"
+        },
+        {
+          "value": "none",
+          "label": "Leave groups out"
+        }
+      ],
+      "default": "all"
+    },
+    {
+      "key": "todos",
+      "label": "Make to-dos from chats that need me",
+      "type": "toggle",
+      "default": true,
+      "main": true
+    },
+    {
+      "key": "keep",
+      "label": "Keep messages for",
+      "type": "choice",
+      "options": [
+        {
+          "value": "14",
+          "label": "Two weeks"
+        },
+        {
+          "value": "60",
+          "label": "Two months"
+        },
+        {
+          "value": "365",
+          "label": "A year"
+        }
+      ],
+      "default": "60"
+    }
+  ],
+  "commands": [
+    {
+      "id": "refresh",
+      "title": "Catch up on WhatsApp",
+      "icon": "message"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "ai:media",
+    "todos:read",
+    "todos:write",
+    "memory:read",
+    "notify",
+    "chat",
+    "files"
+  ],
+  "needs": [
+    "chat"
+  ]
+}

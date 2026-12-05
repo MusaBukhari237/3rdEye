@@ -3,11 +3,25 @@
 mod chats;
 mod config;
 mod connection;
+mod desktop;
+mod desktop_api;
+mod desktop_chats;
+mod desktop_services;
+mod dock;
 mod links;
 mod local;
+mod outbox;
+mod platform;
+mod screen;
+
+use desktop::{
+    clipboard_send, desktop_capture, dismiss_quick, dock_action, overlay_state, recorder_default,
+    recorder_error, recording_chunk, recording_finish, recording_start, screenshot_finish,
+    screenshot_preview,
+};
+use desktop_chats::desktop_chat_sharing;
 
 use std::{
-    collections::HashMap,
     env, fs,
     path::PathBuf,
     sync::{
@@ -38,7 +52,7 @@ const MAIN: &str = "main";
 const SETUP: &str = "setup";
 const SESSION_COOKIE: &str = "thirdeye_session";
 const HIDDEN_ARG: &str = "--hidden";
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,IntensiveWakeUpThrottling \
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,IntensiveWakeUpThrottling \
     --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 struct Paths {
@@ -49,8 +63,6 @@ struct Paths {
     bundle: PathBuf,
     data: PathBuf,
     vault: PathBuf,
-    chat_home: PathBuf,
-    chat_app_data: PathBuf,
     isolated: bool,
 }
 
@@ -120,8 +132,8 @@ fn open_setup(app: &AppHandle) -> tauri::Result<()> {
     }
     WebviewWindowBuilder::new(app, SETUP, WebviewUrl::App("setup.html".into()))
         .title("Set up 3rdEye")
-        .inner_size(600.0, 580.0)
-        .min_inner_size(480.0, 490.0)
+        .inner_size(1120.0, 740.0)
+        .min_inner_size(480.0, 460.0)
         .center()
         .background_color(tauri::webview::Color(7, 10, 22, 255))
         .data_directory(app.state::<Paths>().setup_profile.clone())
@@ -142,7 +154,8 @@ fn build_main(
             .local(false)
             .remote(format!("{origin}/*"))
             .window(MAIN)
-            .permission("notification:default"),
+            .permission("notification:default")
+            .permission("allow-desktop-chat-sharing"),
     )?;
     if let Some(window) = app.get_webview_window(MAIN) {
         if !app.state::<Paths>().isolated {
@@ -252,7 +265,8 @@ fn activate(app: &AppHandle, mode: Mode, persist: bool, visible: bool) -> Result
             }
             running.status = Some("Starting the local server…".into());
             drop(running);
-            let (server, ready) = LocalServer::start(&paths.bundle, &paths.data, &paths.vault)?;
+            let (server, ready) =
+                LocalServer::start(&paths.bundle, &paths.data, &paths.vault, paths.isolated)?;
             (
                 Url::parse(&format!("http://127.0.0.1:{}", ready.port)).unwrap(),
                 Some(server),
@@ -264,6 +278,10 @@ fn activate(app: &AppHandle, mode: Mode, persist: bool, visible: bool) -> Result
         return Err("3rdEye is closing.".into());
     }
 
+    app.state::<Mutex<desktop::Desktop>>()
+        .lock()
+        .unwrap()
+        .dock_ready = false;
     if persist {
         let mut running = state.running.lock().unwrap();
         let config = Config {
@@ -286,6 +304,7 @@ fn activate(app: &AppHandle, mode: Mode, persist: bool, visible: bool) -> Result
     if let Some(mut old) = old {
         old.stop();
     }
+    desktop_chats::refresh_tray(app);
     Ok(())
 }
 
@@ -378,6 +397,7 @@ fn supervise(app: AppHandle) {
             let mut running = state.running.lock().unwrap();
             if running.local.as_mut().is_some_and(LocalServer::stopped) {
                 running.local = None;
+                running.url = None;
                 true
             } else {
                 false
@@ -399,83 +419,6 @@ fn supervise(app: AppHandle) {
             let _ = open_setup(&app);
         } else {
             restart_local(&app, visible);
-        }
-    }
-}
-
-fn share_chats(app: AppHandle) {
-    let Ok(client) = connection::client() else {
-        return;
-    };
-    let mut last_origin = None;
-    let mut sent = HashMap::new();
-    loop {
-        thread::sleep(Duration::from_secs(180));
-        let state = app.state::<State>();
-        if state.quitting.load(Ordering::Acquire) {
-            return;
-        }
-        let url = {
-            let running = state.running.lock().unwrap();
-            if !running.config.share_unread {
-                continue;
-            }
-            let Some(url) = running.url.clone() else {
-                continue;
-            };
-            url
-        };
-        let origin = url.origin();
-        if last_origin.as_ref() != Some(&origin) {
-            sent.clear();
-            last_origin = Some(origin);
-        }
-        let Some(window) = app.get_webview_window(MAIN) else {
-            continue;
-        };
-        let Ok(cookies) = window.cookies_for_url(url.join("/api/proxy/signals").unwrap()) else {
-            continue;
-        };
-        let Some(session) = cookies
-            .iter()
-            .find(|cookie| cookie.name() == SESSION_COOKIE)
-        else {
-            continue;
-        };
-        let value = session.value();
-        if value.is_empty()
-            || value.len() > 4096
-            || !value
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        {
-            continue;
-        }
-        let paths = app.state::<Paths>();
-        let items = chats::collect(&paths.chat_home, &paths.chat_app_data);
-        let new_items: Vec<_> = items
-            .into_iter()
-            .filter(|item| sent.get(&item.key) != Some(&item.at))
-            .collect();
-        if new_items.is_empty() {
-            continue;
-        }
-        {
-            let running = state.running.lock().unwrap();
-            if !running.config.share_unread || running.url.as_ref() != Some(&url) {
-                continue;
-            }
-        }
-        if chats::send(
-            &client,
-            &url,
-            &format!("{SESSION_COOKIE}={value}"),
-            &new_items,
-        ) {
-            if sent.len() >= 1000 {
-                sent.clear();
-            }
-            sent.extend(new_items.into_iter().map(|item| (item.key, item.at)));
         }
     }
 }
@@ -506,6 +449,7 @@ fn quit(app: &AppHandle) {
     }
     thread::spawn(move || {
         let state = app.state::<State>();
+        desktop::cleanup(&app);
         let server = state.running.lock().unwrap().local.take();
         if let Some(mut local) = server {
             local.stop();
@@ -529,32 +473,32 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         None::<&str>,
     )?;
     let reload = MenuItem::with_id(app, "reload", "Reload", true, None::<&str>)?;
+    let dock = MenuItem::with_id(app, "dock", "Turn dock on or off", true, None::<&str>)?;
+    let record = MenuItem::with_id(app, "mic", "Record a voice note", true, None::<&str>)?;
+    let heartbeat = MenuItem::with_id(app, "heartbeat", "Run heartbeat now", true, None::<&str>)?;
+    let chip = CheckMenuItem::with_id(
+        app,
+        "chip",
+        "Offer to send clipboard screenshots",
+        true,
+        true,
+        None::<&str>,
+    )?;
     let data = MenuItem::with_id(app, "data", "Open local data folder", true, None::<&str>)?;
+    let share = CheckMenuItem::with_id(
+        app,
+        "ai-chats",
+        "Send my AI chats to a 3rdEye server",
+        false,
+        false,
+        None::<&str>,
+    )?;
+    app.manage(desktop_chats::Tray(share.clone()));
     let vault = MenuItem::with_id(
         app,
         "vault",
         "Open local Obsidian vault folder",
         true,
-        None::<&str>,
-    )?;
-    let share = CheckMenuItem::with_id(
-        app,
-        "share",
-        "Share unread AI chats",
-        true,
-        app.state::<State>()
-            .running
-            .lock()
-            .unwrap()
-            .config
-            .share_unread,
-        None::<&str>,
-    )?;
-    let share_help = MenuItem::with_id(
-        app,
-        "share-help",
-        "Sends titles and short excerpts to your 3rdEye server",
-        false,
         None::<&str>,
     )?;
     let start = CheckMenuItem::with_id(
@@ -575,11 +519,15 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             &change,
             &reload,
             &PredefinedMenuItem::separator(app)?,
+            &dock,
+            &record,
+            &heartbeat,
+            &chip,
+            &share,
+            &PredefinedMenuItem::separator(app)?,
             &data,
             &vault,
             &PredefinedMenuItem::separator(app)?,
-            &share,
-            &share_help,
             &start,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
@@ -606,17 +554,34 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             }
             "data" => open_folder(app.state::<Paths>().data.clone()),
             "vault" => open_folder(app.state::<Paths>().vault.clone()),
-            "share" => {
-                let state = app.state::<State>();
-                let mut running = state.running.lock().unwrap();
-                let selected = Config {
-                    share_unread: !running.config.share_unread,
-                    ..running.config.clone()
-                };
-                if config::save(&app.state::<Paths>().config, &selected).is_ok() {
-                    running.config = selected;
-                }
-                let _ = share.set_checked(running.config.share_unread);
+            "dock" => {
+                let app = app.clone();
+                thread::spawn(move || {
+                    if let Err(error) = desktop::toggle_dock(&app) {
+                        desktop_services::alert(&app, APP_NAME, &error, None);
+                    }
+                });
+            }
+            "mic" => desktop::run_action(app, "mic"),
+            "ai-chats" => {
+                let app = app.clone();
+                thread::spawn(move || desktop_chats::toggle_from_tray(&app));
+            }
+            "heartbeat" => desktop::run_action(app, "heartbeat"),
+            "chip" => {
+                let app = app.clone();
+                let enabled = chip.is_checked().unwrap_or(true);
+                let chip = chip.clone();
+                thread::spawn(move || {
+                    if let Err(error) = desktop::save_preference(
+                        &app,
+                        "desktop.screenshot_chip",
+                        serde_json::json!(enabled),
+                    ) {
+                        let _ = chip.set_checked(!enabled);
+                        desktop_services::alert(&app, APP_NAME, &error, None);
+                    }
+                });
             }
             "autostart" => {
                 if let Some(launcher) = &launcher {
@@ -651,12 +616,43 @@ fn build_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() {
+    let arguments: Vec<_> = env::args().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|arg| arg == "--read-unread-chats")
+    {
+        let mut paths = arguments.iter().skip(2).map(PathBuf::from);
+        let fixture = env::var_os("THIRDEYE_DESKTOP_HOME").map(PathBuf::from);
+        let home = paths
+            .next()
+            .or_else(|| fixture.as_ref().map(|path| path.join("chat-fixture/home")))
+            .or_else(|| env::var_os("USERPROFILE").map(PathBuf::from));
+        let app_data = paths
+            .next()
+            .or_else(|| {
+                fixture
+                    .as_ref()
+                    .map(|path| path.join("chat-fixture/appdata"))
+            })
+            .or_else(|| env::var_os("APPDATA").map(PathBuf::from));
+        if let (Some(home), Some(app_data)) = (home, app_data) {
+            let _ =
+                serde_json::to_writer(std::io::stdout().lock(), &chats::collect(&home, &app_data));
+        }
+        return;
+    }
     let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
     // Test instances use separate storage and never interact with an installed instance or autostart.
-    let isolated = env::var_os("THIRDEYE_DESKTOP_HOME").map(PathBuf::from);
+    let isolated = env::var_os("THIRDEYE_DESKTOP_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            (cfg!(debug_assertions) || context.config().identifier.ends_with(".v3dev"))
+                .then(|| env::temp_dir().join("3rdEye-v3-dev"))
+        });
     let builder = if isolated.is_none() {
         builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if !args.iter().any(|arg| arg == HIDDEN_ARG) {
+            if !desktop::share_files(app, &args) && !args.iter().any(|arg| arg == HIDDEN_ARG) {
                 show(app);
             }
         }))
@@ -667,7 +663,14 @@ fn main() {
         builder.plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(window_flags())
-                .with_denylist(&[SETUP])
+                .with_denylist(&[
+                    SETUP,
+                    dock::DOCK,
+                    "recorder",
+                    "screenshot",
+                    "clipboard",
+                    "quick",
+                ])
                 .build(),
         )
     } else {
@@ -675,15 +678,28 @@ fn main() {
     };
     builder
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_setup,
             choose_local,
-            connect_server
+            connect_server,
+            dock_action,
+            overlay_state,
+            recording_start,
+            recording_chunk,
+            recording_finish,
+            recorder_default,
+            recorder_error,
+            screenshot_preview,
+            screenshot_finish,
+            clipboard_send,
+            desktop_capture,
+            desktop_chat_sharing,
+            dismiss_quick
         ])
         .setup(move |app| {
             let app_data = app.path().data_dir()?;
             let local_data = app.path().local_data_dir()?;
-            let home = app.path().home_dir()?;
             let resource = app.path().resource_dir()?;
             let config_root = isolated.clone().unwrap_or_else(|| app_data.join(APP_NAME));
             let local_root = isolated
@@ -701,14 +717,6 @@ fn main() {
                     .unwrap_or(resource.join("server")),
                 vault: data.join("vault"),
                 data,
-                chat_home: isolated
-                    .as_ref()
-                    .map(|path| path.join("chat-fixture/home"))
-                    .unwrap_or(home),
-                chat_app_data: isolated
-                    .as_ref()
-                    .map(|path| path.join("chat-fixture/appdata"))
-                    .unwrap_or(app_data.clone()),
                 isolated: isolated.is_some(),
             };
             let legacy = app_data.join("MusaHome/config.json");
@@ -729,9 +737,12 @@ fn main() {
                 switching: AtomicBool::new(false),
                 quitting: AtomicBool::new(false),
             });
+            app.manage(Mutex::new(desktop::Desktop::default()));
             let handle = app.handle().clone();
             build_tray(&handle)?;
-            let visible = !env::args().any(|arg| arg == HIDDEN_ARG);
+            let sharing = desktop::share_files(&handle, &arguments);
+            let visible = !sharing && !arguments.iter().any(|arg| arg == HIDDEN_ARG);
+            desktop_services::start(&handle);
             thread::spawn(move || match mode {
                 Some(Mode::Local) => restart_local(&handle, visible),
                 Some(mode @ Mode::Remote { .. }) => {
@@ -749,8 +760,6 @@ fn main() {
             });
             let handle = app.handle().clone();
             thread::spawn(move || supervise(handle));
-            let handle = app.handle().clone();
-            thread::spawn(move || share_chats(handle));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -769,7 +778,7 @@ fn main() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to build 3rdEye")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {

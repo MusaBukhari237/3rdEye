@@ -22,9 +22,15 @@ url = "2"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 cookie = "0.18"
 regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls", "json"] }
 rusqlite = { version = "0.38", features = ["bundled"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+png = "0.18"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-winrt-notification = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_DataExchange", "Win32_System_JobObjects", "Win32_System_Memory", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 codegen-units = 4

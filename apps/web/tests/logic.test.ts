@@ -1,12 +1,12 @@
-// To-do, chat, library, account and security helpers.
-import type { LibraryItem, Todo } from "@thirdeye/contract";
+// To-do, chat and security helpers.
+import type { ChatMessage } from "@thirdeye/contract/chat";
+import type { Todo } from "@thirdeye/contract";
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseChatEvent, reduceStream, toolLabel, visibleMessages } from "@/lib/chat";
-import { browseTree } from "@/lib/library";
+import { type ChatDetail, composerToken, updateChat, workSummary } from "@/lib/chat";
+import { brandOf, logoOf } from "@/lib/logo";
 import { recentlyDue } from "@/lib/notifications";
 import { checkPassword } from "@/lib/password";
-import { accounts, modelGroups } from "@/lib/providers";
 import { forward, targetUrl } from "@/lib/proxy";
 import { createSessionToken, isPublicPath, safeNextPath, verifySessionToken } from "@/lib/session";
 import { applyPatch, filterTodos, groupByProject, patchToday } from "@/lib/todos";
@@ -17,6 +17,8 @@ const todo = (id: string, extra: Partial<Todo> = {}): Todo => ({
   gist: "",
   stage: "todo",
   cover: "",
+  thumb: null,
+  origin: null,
   steps: [],
   repeat: null,
   series_id: null,
@@ -82,77 +84,38 @@ describe("todos", () => {
   });
 });
 
-describe("chat stream", () => {
-  const event = (type: "delta" | "done" | "error" | "tool", text?: string) => ({ session_id: "s", type, text });
+describe("chat", () => {
+  const message = (id: string, parts: ChatMessage["parts"] = []): ChatMessage => ({ id, role: "assistant", at: "", model: "", parts, error: "" }) as ChatMessage;
+  const session = { id: "s", title: "" } as ChatDetail["session"];
 
-  it("collects text and tools, and restarts after done", () => {
-    let state = reduceStream(undefined, event("tool", "todo_add"));
-    state = reduceStream(state, event("delta", "Hel"));
-    state = reduceStream(state, event("delta", "lo"));
-    state = reduceStream(state, event("done"));
-    expect(state).toMatchObject({ text: "Hello", tools: ["todo_add"], pending: false, done: true });
-    expect(reduceStream(state, event("delta", "Next")).text).toBe("Next");
+  it("adds words to the part they belong to", () => {
+    let detail: ChatDetail = { session, messages: [message("m", [{ type: "text", id: "p", text: "Hel" }])] } as ChatDetail;
+    detail = updateChat(detail, { type: "delta", session_id: "s", message_id: "m", part_id: "p", text: "lo" });
+    expect(detail.messages[0]!.parts).toMatchObject([{ text: "Hello" }]);
   });
 
-  it("keeps an error visible", () => {
-    const failed = reduceStream(undefined, event("error", "model failed"));
-    expect(reduceStream(failed, event("done")).error).toBe("model failed");
+  it("knows when a / or @ starts something", () => {
+    expect(composerToken("/mo", 3)).toMatchObject({ kind: "command", value: "mo" });
+    expect(composerToken("ask @Sa", 7)).toMatchObject({ kind: "mention", value: "Sa" });
+    expect(composerToken("either/or", 9)).toBeNull();
   });
 
-  it("parses events, using the event name as a fallback", () => {
-    expect(parseChatEvent('{"session_id":"s","type":"delta","text":"a"}')).toEqual(event("delta", "a"));
-    expect(parseChatEvent('{"session_id":"s"}', "done")?.type).toBe("done");
-    expect(parseChatEvent("not json")).toBeNull();
-    expect(parseChatEvent('{"type":"delta"}')).toBeNull();
-  });
-
-  it("reads tool parts and ignores others", () => {
-    expect(toolLabel({ type: "tool", tool: "todo_list" })).toBe("todo_list");
-    expect(toolLabel({ type: "text", text: "x" })).toBeNull();
-  });
-
-  it("never shows a reply twice", () => {
-    const messages = [
-      { id: "1", role: "user" as const, text: "hi", parts: [] },
-      { id: "2", role: "assistant" as const, text: "Hel", parts: [] },
-    ];
-    const live = { text: "Hello", tools: [], changes: [], pending: true, done: false };
-    expect(visibleMessages(messages, live).messages).toHaveLength(1);
-    expect(visibleMessages(messages, { ...live, done: true, pending: false }).live).toBeUndefined();
-    expect(visibleMessages(messages.slice(0, 1), live).messages).toHaveLength(1);
+  it("sums up the steps in words", () => {
+    const tool = (kind: string) => ({ type: "tool", id: kind, title: "", kind, status: "done", input: "", output: "", diffs: [] }) as unknown as Parameters<typeof workSummary>[0][number];
+    expect(workSummary([tool("read"), tool("search"), tool("run")])).toBe("Read 2 sources, 1 more");
   });
 });
 
-describe("library and accounts", () => {
-  const item = (id: string, extra: Partial<LibraryItem>) =>
-    ({ id, status: "done", department: "", category: "", topic: "", ...extra }) as LibraryItem;
-
-  it("places every finished item in the tree, even if the tree lacks its path", () => {
-    const tree = [{ department: "Health", categories: [{ category: "Habits", topics: ["Sleep"] }] }];
-    const branches = browseTree(tree, [
-      item("a", { department: "Health", category: "Habits", topic: "Sleep" }),
-      item("b", {}),
-      item("c", { status: "queued", department: "Health" }),
-    ]);
-    expect(branches.map((b) => [b.department, b.count])).toEqual([
-      ["Health", 1],
-      ["Unsorted", 1],
-    ]);
+describe("brands", () => {
+  it("finds the name in an address", () => {
+    expect(["billing@mail.netflix.com", "https://www.shop.example.co.uk/x", "Netflix", "notion.so"].map(brandOf)).toEqual(["netflix", "example", "Netflix", "notion"]);
   });
 
-  it("builds provider/model ids from connected providers only", () => {
-    const groups = modelGroups([
-      { id: "openrouter", name: "OpenRouter", connected: true, models: [{ id: "openai/gpt", name: "GPT" }] },
-      { id: "google", name: "Google", connected: false, models: [{ id: "g", name: "G" }] },
-    ]);
-    expect(groups).toHaveLength(1);
-    expect(groups[0]!.models[0]!.value).toBe("openrouter/openai/gpt");
-  });
-
-  it("always offers the three main accounts", () => {
-    const list = accounts({ providers: [], auth_methods: {} });
-    expect(list.map((a) => a.id)).toEqual(["openai", "google", "openrouter"]);
-    expect(list[0]!.methods).toEqual([{ type: "api", label: "API key" }]);
+  it("has a logo, or a letter on a colour that stays the same", () => {
+    expect(logoOf("netflix")).toMatchObject({ name: "Netflix", src: "/logos/netflix.svg" });
+    expect(logoOf("My Plumber").src).toBeNull();
+    expect(logoOf("My Plumber")).toEqual(logoOf("My Plumber"));
+    expect(logoOf("constructor").src).toBeNull();
   });
 });
 
@@ -191,8 +154,8 @@ describe("auth", () => {
   });
 
   it("opens only the login page, manifest, icons and service worker", () => {
-    for (const path of ["/login", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/wall/ribbon-dark.webp", "/wall/thumb/fold.webp", "/art/bill.webp"]) expect(isPublicPath(path)).toBe(true);
-    for (const path of ["/", "/todos", "/api/proxy/todos", "/login/x", "/wall/../api/proxy/todos", "/art/x"]) expect(isPublicPath(path)).toBe(false);
+    for (const path of ["/login", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/wall/ribbon-dark.webp", "/wall/thumb/fold.webp", "/art/bill.webp", "/logos/github.svg", "/icon-light.svg"]) expect(isPublicPath(path)).toBe(true);
+    for (const path of ["/", "/todos", "/api/proxy/todos", "/login/x", "/wall/../api/proxy/todos", "/art/x", "/logos/../api/proxy/todos"]) expect(isPublicPath(path)).toBe(false);
   });
 });
 

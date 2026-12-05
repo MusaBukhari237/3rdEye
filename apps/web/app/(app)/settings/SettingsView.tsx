@@ -1,294 +1,113 @@
 "use client";
 
-import type { ProvidersResponse, Settings } from "@thirdeye/contract";
-import { type ReactNode, useEffect, useState } from "react";
-import useSWR from "swr";
-import { logout } from "@/app/login/actions";
+import type { Settings } from "@thirdeye/contract";
+import { useEffect, useState } from "react";
+import { BellIcon, BrainIcon, ChatIcon, FolderIcon, GridIcon, HeartIcon, ImageIcon, KeysIcon, PhoneIcon, RepeatIcon, SearchIcon, SparkIcon, StoreIcon, UserIcon } from "@/components/icons";
+import { Apps } from "@/components/settings/Apps";
+import { Accounts } from "@/components/settings/Accounts";
+import { Automation, HeartbeatSettings, You } from "@/components/settings/General";
+import { DataSettings, OtherApps, PhoneSettings } from "@/components/settings/Connections";
+import { Models } from "@/components/settings/Models";
+import { Notifications } from "@/components/settings/Notifications";
+import { Shortcuts } from "@/components/settings/Shortcuts";
+import { ToolsSettings } from "@/components/settings/ToolsSettings";
 import { useToast } from "@/components/Toast";
-import { Loading, LoadError, Page, Segmented, Spinner } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api";
-import { KEYS, useSettings } from "@/lib/hooks";
-import { MODEL_ROLES, modelGroups } from "@/lib/providers";
-import { Accounts } from "./Accounts";
 import { Appearance } from "./Appearance";
-import { HeartbeatSettings } from "./HeartbeatSettings";
-import { Mail } from "./Mail";
-import { Notifications } from "./Notifications";
+import { LoadError, Loading, Page } from "@/components/ui";
+import { api, errorMessage } from "@/lib/api";
+import { useSettings } from "@/lib/hooks";
+import { useCommand } from "@/lib/shortcuts";
 
-type Save = (patch: Partial<Settings>) => Promise<boolean>;
+const SECTIONS = [
+  ["you", "You", "name time zone password language dates log out"],
+  ["ai", "AI accounts", "add account connect install sign in Claude Codex Antigravity Gemini Grok OpenAI OpenRouter OpenCode Ollama key"],
+  ["models", "Models", "chat background work quick reading pictures listening watching video making pictures backup"],
+  ["apps", "Apps", "connect composio accounts gmail slack notion github mcp server integrations services"],
+  ["look", "Look", "light dark system theme wallpaper app size upload"],
+  ["heartbeat", "Heartbeat", "check times schedule parts"],
+  ["automation", "What runs by itself", "automatic captures heartbeat thumbnails pictures tools"],
+  ["notifications", "Notifications", "push desktop browser permission quiet hours test"],
+  ["tools", "Tools", "add tools app store"],
+  ["shortcuts", "Shortcuts", "keyboard keys commands"],
+  ["connect", "3rdEye elsewhere", "use 3rdeye from other ai apps connect mcp secret address commands"],
+  ["phone", "Phone", "remote private link qr install"],
+  ["data", "Your data", "export download backup start over reset location vault"],
+] as const;
+const ICONS = {
+  you: UserIcon, ai: SparkIcon, models: BrainIcon, apps: GridIcon, look: ImageIcon, heartbeat: HeartIcon, automation: RepeatIcon, notifications: BellIcon,
+  tools: StoreIcon, shortcuts: KeysIcon, connect: ChatIcon, phone: PhoneIcon, data: FolderIcon,
+} as const;
+type Section = (typeof SECTIONS)[number][0];
 
-const CUSTOM = "__custom__";
-
-function ModelPicker({
-  label,
-  value,
-  groups,
-  onSave,
-}: {
-  label: string;
-  value: string;
-  groups: ReturnType<typeof modelGroups>;
-  onSave: (value: string) => void;
-}) {
-  const [custom, setCustom] = useState<string | null>(null);
-  const id = `model-${label.toLowerCase()}`;
-  const listed = groups.some((g) => g.models.some((m) => m.value === value));
-
-  function saveCustom() {
-    const next = custom?.trim();
-    setCustom(null);
-    if (next && next !== value) onSave(next);
-  }
-
-  return (
-    <div>
-      <label htmlFor={id} className="label">
-        {label}
-      </label>
-      <select
-        id={id}
-        className="field"
-        value={custom !== null ? CUSTOM : value}
-        onChange={(event) => {
-          if (event.target.value === CUSTOM) return setCustom(value);
-          setCustom(null);
-          onSave(event.target.value);
-        }}
-      >
-        {!value && <option value="">Not set</option>}
-        {value && !listed && <option value={value}>{value} (not in list)</option>}
-        {groups.map((group) => (
-          <optgroup key={group.id} label={group.name}>
-            {group.models.map((model) => (
-              <option key={model.value} value={model.value}>
-                {model.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        <option value={CUSTOM}>Type a model…</option>
-      </select>
-      {custom !== null && (
-        <form
-          className="mt-2 flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            saveCustom();
-          }}
-        >
-          <input
-            className="field"
-            autoFocus
-            aria-label={`${label} model id`}
-            placeholder="provider/model"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            value={custom}
-            onChange={(event) => setCustom(event.target.value)}
-          />
-          <button type="submit" className="btn btn-primary shrink-0">
-            Save
-          </button>
-        </form>
-      )}
-    </div>
-  );
+function sectionFromHash(): Section {
+  const hash = location.hash.slice(1);
+  const alias = { accounts: "ai", appearance: "look", remote: "phone", export: "data" }[hash];
+  return SECTIONS.find(([id]) => id === (alias ?? hash))?.[0] ?? "you";
 }
 
-function Cookies({ saved, onSave }: { saved: string; onSave: Save }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const value = draft ?? saved;
-  return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        setSaving(true);
-        if (await onSave({ "instagram.cookies": value })) setDraft(null);
-        setSaving(false);
-      }}
-    >
-      <p className="mb-2 text-sm text-muted">Paste cookies.txt if Instagram downloads fail.</p>
-      <textarea
-        className="field h-28 resize-y font-mono text-xs!"
-        aria-label="Instagram cookies"
-        placeholder="# Netscape HTTP Cookie File"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        wrap="off"
-        value={value}
-        onChange={(event) => setDraft(event.target.value)}
-      />
-      <button type="submit" className="btn mt-2 w-full sm:w-auto" disabled={saving || value === saved}>
-        {saving && <Spinner />}
-        Save
-      </button>
-    </form>
-  );
-}
-
-function Panel({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
-  return (
-    <section id={id} className="card mb-3 break-inside-avoid p-5 @4xl:mb-4 @4xl:p-6">
-      <h2 className="mb-4 text-xl font-medium">{title}</h2>
-      {children}
-    </section>
-  );
+function NavGlyph({ id }: { id: Section }) {
+  const Icon = ICONS[id];
+  return <Icon width={19} height={19} />;
 }
 
 export function SettingsView() {
   const { data, error, mutate, timezone } = useSettings();
-  const providers = useSWR<ProvidersResponse>(KEYS.providers);
+  const [section, setSection] = useState<Section>("you");
+  const [search, setSearch] = useState("");
   const toast = useToast();
-  const [zones, setZones] = useState<string[]>([]);
-
   useEffect(() => {
-    setZones(Intl.supportedValuesOf("timeZone"));
+    const fromHash = () => { setSection(sectionFromHash()); setSearch(""); };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
   }, []);
+  useCommand({ id: "settings.search", title: "Search settings", keys: "", run: () => document.getElementById("settings-search")?.focus() });
 
-  const save: Save = async (patch) => {
+  async function save(patch: Partial<Settings>) {
     try {
-      await mutate(api<Settings>("/settings", { method: "PUT", body: patch }), {
-        optimisticData: (current) => ({ ...current, ...patch }) as Settings,
-        rollbackOnError: true,
-        revalidate: true,
-      });
-      toast({ message: "Saved" });
+      await mutate(api<Settings>("/settings", { method: "PUT", body: patch }), { revalidate: true });
       return true;
     } catch (cause) {
-      toast({ message: `Not saved. ${errorMessage(cause)}`, tone: "error" });
+      toast({ message: "Couldn’t save. " + errorMessage(cause), tone: "error" });
       return false;
     }
-  };
+  }
 
-  const groups = modelGroups(providers.data?.providers ?? []);
+  const sections = SECTIONS.filter(([, title, words]) => search.trim().toLowerCase().split(/\s+/).every((word) => (title + " " + words).toLowerCase().includes(word)));
+  const current = sections.some(([id]) => id === section) ? section : sections[0]?.[0];
+  const title = SECTIONS.find(([id]) => id === current)?.[1];
+  const needsSettings = current === "you" || current === "heartbeat" || current === "automation" || current === "notifications" || current === "shortcuts";
 
-  // Links such as /settings#heartbeat arrive before the panel exists.
-  const ready = !!data;
-  useEffect(() => {
-    if (ready && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "center" });
-  }, [ready]);
-
-  return (
-    <Page title="Settings">
-      {error && <LoadError message={errorMessage(error)} onRetry={() => void mutate()} />}
-      {!data && !error && <Loading rows={6} />}
-
-      <div className="@container">
-        <div className="mx-auto max-w-[88rem] gap-4 @4xl:columns-2">
-          <Panel title="Look">
-            <Appearance />
-          </Panel>
-
-          {data && (
-            <Panel title="Heartbeat" id="heartbeat">
-              <HeartbeatSettings settings={data} save={save} />
-            </Panel>
-          )}
-
-          <Panel title="Email" id="email">
-            <Mail />
-          </Panel>
-
-          {data && (
-            <Panel title="Models">
-              <div className="space-y-4">
-                {MODEL_ROLES.map((role) => (
-                  <ModelPicker
-                    key={role.key}
-                    label={role.label}
-                    value={String(data[role.key] ?? "")}
-                    groups={groups}
-                    onSave={(value) => void save({ [role.key]: value })}
-                  />
-                ))}
-                {providers.data && groups.length === 0 && <p className="text-sm text-warn">Connect an account to list models.</p>}
-                {providers.data?.runtime !== "builtin" && (
-                <div>
-                  <span className="label">How videos are watched</span>
-                  <Segmented
-                    label="How videos are watched"
-                    value={data["media.route"] ?? "antigravity"}
-                    options={[
-                      { value: "antigravity", label: "Antigravity" },
-                      { value: "gemini_api", label: "Gemini API key" },
-                    ]}
-                    onChange={(value) => void save({ "media.route": value })}
-                  />
-                  {data["media.route"] === "gemini_api" && (
-                    <label className="mt-3 block">
-                      <span className="label">Gemini model</span>
-                      <input
-                        className="field"
-                        defaultValue={String(data["models.media_api"] ?? "gemini-3.5-flash-lite")}
-                        onBlur={(e) => {
-                          const value = e.target.value.trim();
-                          if (value && value !== data["models.media_api"]) void save({ "models.media_api": value });
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-                )}
-              </div>
-            </Panel>
-          )}
-
-          {(data || error) && (
-            <>
-              <Panel title="Accounts">
-                <Accounts />
-              </Panel>
-              <Panel title="Notifications">
-                <Notifications />
-              </Panel>
-            </>
-          )}
-
-          {data && (
-            <>
-              <Panel title="You">
-                <label className="mb-4 block">
-                  <span className="label">Your name</span>
-                  <input
-                    className="field"
-                    maxLength={60}
-                    defaultValue={String(data["owner.name"] ?? "")}
-                    onBlur={(event) => {
-                      const value = event.target.value.trim();
-                      if (value !== String(data["owner.name"] ?? "")) void save({ "owner.name": value });
-                    }}
-                  />
-                </label>
-                <span className="label">Time zone</span>
-                <select
-                  className="field"
-                  aria-label="Time zone"
-                  value={timezone}
-                  onChange={(event) => void save({ timezone: event.target.value })}
-                >
-                  {(zones.includes(timezone) ? zones : [timezone, ...zones]).map((zone) => (
-                    <option key={zone} value={zone}>
-                      {zone.replace(/_/g, " ")}
-                    </option>
-                  ))}
-                </select>
-              </Panel>
-              <Panel title="Instagram cookies">
-                <Cookies saved={String(data["instagram.cookies"] ?? "")} onSave={save} />
-              </Panel>
-            </>
-          )}
-
-          <form action={logout} className="break-inside-avoid">
-            <button type="submit" className="btn btn-danger card min-h-13 w-full">
-              Log out
-            </button>
-          </form>
+  return <Page title="Settings" fill="full">
+    <div className="settings-layout">
+      <aside className="card settings-sidebar">
+        <label className="settings-search"><SearchIcon width={18} height={18} /><input id="settings-search" value={search} placeholder="Search settings" aria-label="Search settings" onChange={(event) => setSearch(event.target.value)} /></label>
+        <nav aria-label="Settings sections" className="settings-nav">
+          {sections.map(([id, label]) => <a className="settings-nav-link" key={id} href={"#" + id} aria-current={current === id ? "page" : undefined} onClick={() => { setSection(id); setSearch(""); }}><NavGlyph id={id} />{label}</a>)}
+        </nav>
+      </aside>
+      <section aria-label={title} className="card settings-content">
+        {title && <h2 className="mb-4 text-2xl font-medium tracking-tight">{title}</h2>}
+        {!title && <p className="text-muted">No settings match. Try a different word.</p>}
+        {needsSettings && error && <LoadError message={errorMessage(error)} onRetry={() => void mutate()} />}
+        {needsSettings && !data && !error && <Loading rows={3} />}
+        <div key={current}>
+          {current === "you" && data && <You settings={data} timezone={timezone} save={save} />}
+          {current === "ai" && <Accounts />}
+          {current === "models" && <Models />}
+          {current === "apps" && <Apps />}
+          {current === "look" && <Appearance />}
+          {current === "heartbeat" && data && <HeartbeatSettings settings={data} save={save} />}
+          {current === "automation" && data && <Automation settings={data} save={save} />}
+          {current === "notifications" && data?.notices && <Notifications notices={data.notices} save={save} />}
+          {current === "tools" && <ToolsSettings />}
+          {current === "shortcuts" && data && <Shortcuts shortcuts={data.shortcuts ?? {}} save={save} />}
+          {current === "connect" && <OtherApps />}
+          {current === "phone" && <PhoneSettings />}
+          {current === "data" && <DataSettings />}
         </div>
-      </div>
-    </Page>
-  );
+      </section>
+    </div>
+  </Page>;
 }
+

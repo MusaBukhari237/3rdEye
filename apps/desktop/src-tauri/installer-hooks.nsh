@@ -32,12 +32,20 @@ Var OldMusaHomeAutostart
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  SetShellVarContext current
+  CreateShortCut "$SENDTO\3rdEye.lnk" "$INSTDIR\thirdeye.exe" "--send-to" "$INSTDIR\thirdeye.exe" 0
+  WriteRegStr HKCU "Software\Classes\*\shell\SendTo3rdEye" "" "Send to 3rdEye"
+  WriteRegStr HKCU "Software\Classes\*\shell\SendTo3rdEye" "Icon" "$INSTDIR\thirdeye.exe"
+  WriteRegStr HKCU "Software\Classes\*\shell\SendTo3rdEye\command" "" '$\"$INSTDIR\thirdeye.exe$\" --send-to $\"%1$\"'
   ${If} $OldMusaHomeAutostart != ""
     WriteRegStr HKCU "${CURRENT_USER_RUN}" "3rdEye" '$\"$INSTDIR\thirdeye.exe$\" --hidden'
   ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  SetShellVarContext current
+  Delete "$SENDTO\3rdEye.lnk"
+  DeleteRegKey HKCU "Software\Classes\*\shell\SendTo3rdEye"
   RMDir /r "$INSTDIR\server"
   RMDir "$INSTDIR"
 !macroend

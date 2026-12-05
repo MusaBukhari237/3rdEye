@@ -1,42 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../src/db/index.js";
 import { MIGRATIONS } from "../src/db/migrations.js";
-import { updateLibraryItem } from "../src/repo/library.js";
 import { listSubscriptions } from "../src/repo/push.js";
 import { getSettings, saveSettings } from "../src/repo/settings.js";
-import { API_TOKEN, MCP_TOKEN, testConfig, testContext } from "./helpers.js";
+import { API_TOKEN, MCP_TOKEN, testApp } from "./helpers.js";
 
-let ctx: ReturnType<typeof testContext>;
+let ctx: ReturnType<typeof testApp>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   // Tuesday 1 December 2026, 14:00 in Karachi (UTC+5).
   vi.setSystemTime(new Date("2026-12-01T09:00:00Z"));
-  ctx = testContext();
+  ctx = testApp();
 });
 afterEach(() => {
   vi.useRealTimers();
-  ctx.providers.stop();
 });
 
 describe("database", () => {
   it("creates the schema and seeds the default settings once", () => {
     const db = openDatabase(":memory:");
     expect(getSettings(db)).toMatchObject({
-      "models.brain": "openai/gpt-6.1-terra",
-      "models.hq": "openai/gpt-6.2-sol",
-      "models.library": "openai/gpt-6-luna",
-      "models.media": "google/gemini-4-hydrogen",
-      "models.media_api": "gemini-3.5-flash-lite",
-      "models.fallback": "openrouter/openai/gpt-6-luna",
-      "media.route": "antigravity",
-      timezone: "Asia/Karachi",
-      "instagram.cookies": "",
+      "owner.name": "", "auto.captures": true, "heartbeat.slots": [{ time: "09:00", off: [] }, { time: "18:00", off: [] }],
     });
     expect(db.pragma("user_version", { simple: true })).toBe(MIGRATIONS.length);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all();
     expect(tables).toEqual(
-      expect.arrayContaining(["todos", "captures", "library_items", "settings", "push_subscriptions", "chat_sessions", "activity", "files", "heartbeat_runs", "heartbeat_findings", "signals"]),
+      expect.arrayContaining(["todos", "captures", "settings", "push_subscriptions", "activity", "files", "heartbeat_runs", "heartbeat_steps", "chats", "connections", "tools"]),
     );
   });
 
@@ -63,21 +53,12 @@ describe("authentication", () => {
     ["PATCH", "/todos/x"],
     ["DELETE", "/todos/x"],
     ["GET", "/today"],
-    ["GET", "/captures"],
-    ["GET", "/library"],
-    ["GET", "/library/tree"],
     ["GET", "/settings"],
     ["PUT", "/settings"],
     ["GET", "/push/vapid-public-key"],
     ["POST", "/push/subscribe"],
     ["GET", "/reminders/due"],
-    ["GET", "/providers"],
-    ["POST", "/providers/openai/oauth/start"],
-    ["PUT", "/providers/openai/key"],
-    ["DELETE", "/providers/openai/auth"],
-    ["GET", "/chat/sessions"],
-    ["POST", "/chat/sessions"],
-    ["GET", "/chat/events"],
+    ["GET", "/events"],
     ["GET", "/nope"],
   ];
 
@@ -93,13 +74,8 @@ describe("authentication", () => {
     expect(res.status).toBe(401);
   });
 
-  it("leaves /health open and reports OpenCode", async () => {
-    expect(await ctx.request("GET", "/health", undefined, null)).toEqual({
-      status: 200,
-      body: { ok: true, opencode: true },
-    });
-    ctx.api.healthy = false;
-    expect((await ctx.request("GET", "/health", undefined, null)).body).toEqual({ ok: true, opencode: false });
+  it("leaves /health open", async () => {
+    expect(await ctx.request("GET", "/health", undefined, null)).toEqual({ status: 200, body: { ok: true } });
   });
 
   it("answers 404 for unknown routes once authenticated", async () => {
@@ -218,7 +194,7 @@ describe("today", () => {
     await add("remind past", { remind_at: "2026-12-01T08:00:00Z" });
     const done = await add("done and overdue", { due_at: "2026-11-01" });
     await ctx.request("PATCH", `/todos/${done.id}`, { status: "done" });
-    await ctx.request("POST", "/captures", { kind: "text", content: "a thought" });
+    await ctx.request("POST", "/captures", { content: "a thought" });
 
     const { body } = await ctx.request("GET", "/today");
     expect(body.overdue.map((t: any) => t.title)).toEqual(["yesterday"]);
@@ -252,109 +228,12 @@ describe("reminders/due", () => {
   });
 });
 
-describe("captures", () => {
-  it("creates, filters and processes", async () => {
-    const created = await ctx.request("POST", "/captures", { kind: "link", content: "https://example.com" });
-    expect(created.body).toMatchObject({ kind: "link", status: "new", note: "", processed_at: null });
-    await ctx.request("POST", "/captures", { kind: "text", content: "second" });
-
-    const processed = await ctx.request("PATCH", `/captures/${created.body.id}`, {
-      status: "processed",
-      note: "added to library",
-    });
-    expect(processed.body).toMatchObject({
-      status: "processed",
-      note: "added to library",
-      processed_at: "2026-12-01T09:00:00.000Z",
-    });
-    expect((await ctx.request("GET", "/captures?status=new")).body).toHaveLength(1);
-    expect((await ctx.request("GET", "/captures")).body).toHaveLength(2);
-    const reset = await ctx.request("PATCH", `/captures/${created.body.id}`, { status: "new" });
-    expect(reset.body.processed_at).toBeNull();
-
-    expect((await ctx.request("POST", "/captures", { kind: "voice", content: "x" })).status).toBe(400);
-    expect((await ctx.request("PATCH", "/captures/missing", { status: "dismissed" })).status).toBe(404);
-  });
-});
-
-describe("library", () => {
-  it("queues links with their platform and wakes the worker", async () => {
-    const res = await ctx.request("POST", "/library", {
-      urls: [
-        "https://youtu.be/abc",
-        "https://www.instagram.com/reel/xyz/",
-        "https://vm.tiktok.com/abc/",
-        "https://example.com/paper.PDF?x=1",
-        "https://example.com/post",
-        "https://vimeo.com/1",
-        "https://youtu.be/abc",
-      ],
-    });
-    expect(res.status).toBe(200);
-    expect(res.body.map((i: any) => i.platform)).toEqual(["youtube", "instagram", "tiktok", "pdf", "web", "other"]);
-    expect(res.body.every((i: any) => i.status === "queued")).toBe(true);
-    expect(res.body[0]).not.toHaveProperty("attempts");
-    expect(ctx.kicks()).toBe(1);
-    expect((await ctx.request("GET", "/library?status=queued")).body).toHaveLength(6);
-    expect((await ctx.request("GET", "/library?q=instagram")).body).toHaveLength(1);
-  });
-
-  it("does not queue the same link twice, but retries one that failed", async () => {
-    const [first] = (await ctx.request("POST", "/library", { urls: ["https://example.com/a"] })).body;
-    const [again] = (await ctx.request("POST", "/library", { urls: ["https://example.com/a"] })).body;
-    expect(again.id).toBe(first.id);
-    updateLibraryItem(ctx.db, first.id, { status: "failed", error: "boom" });
-    const [requeued] = (await ctx.request("POST", "/library", { urls: ["https://example.com/a"] })).body;
-    expect(requeued).toMatchObject({ id: first.id, status: "queued", error: "" });
-    expect((await ctx.request("GET", "/library")).body).toHaveLength(1);
-  });
-
-  it("retries a failed item but not a running one", async () => {
-    const [item] = (await ctx.request("POST", "/library", { urls: ["https://example.com/a"] })).body;
-    updateLibraryItem(ctx.db, item.id, { status: "analyzing" });
-    expect((await ctx.request("POST", `/library/${item.id}/retry`)).status).toBe(409);
-    updateLibraryItem(ctx.db, item.id, { status: "failed", error: "boom" });
-    const retried = await ctx.request("POST", `/library/${item.id}/retry`);
-    expect(retried.body).toMatchObject({ status: "queued", error: "" });
-    expect((await ctx.request("POST", "/library/missing/retry")).status).toBe(404);
-  });
-
-  it("rejects things that are not web links", async () => {
-    for (const urls of [[], ["not a url"], ["file:///etc/passwd"], ["javascript:alert(1)"]]) {
-      expect((await ctx.request("POST", "/library", { urls })).status, JSON.stringify(urls)).toBe(400);
-    }
-    expect((await ctx.request("GET", "/library")).body).toHaveLength(0);
-  });
-
-  it("builds the tree from filed items", async () => {
-    const urls = [1, 2, 3, 4].map((n) => `https://example.com/${n}`);
-    const items = (await ctx.request("POST", "/library", { urls })).body;
-    const file = (index: number, department: string, category: string, topic: string, status = "done" as const) =>
-      updateLibraryItem(ctx.db, items[index].id, { department, category, topic, status });
-    file(0, "Business", "Advertising", "Meta Ads");
-    file(1, "Business", "Advertising", "Google Ads");
-    file(2, "Business", "Sales", "");
-    file(3, "Health", "Sleep", "Naps");
-    updateLibraryItem(ctx.db, items[3].id, { status: "failed" });
-    expect((await ctx.request("GET", "/library/tree")).body).toEqual([
-      {
-        department: "Business",
-        categories: [
-          { category: "Advertising", topics: ["Google Ads", "Meta Ads"] },
-          { category: "Sales", topics: [] },
-        ],
-      },
-    ]);
-  });
-});
-
 describe("settings", () => {
   it("reads, updates partially and keeps unknown keys", async () => {
-    const res = await ctx.request("PUT", "/settings", { "models.hq": "openrouter/openai/gpt-6.2-sol", theme: "dark" });
+    const res = await ctx.request("PUT", "/settings", { "models.chat": "openrouter/openai/gpt-6.2-sol", theme: "dark" });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
-      "models.hq": "openrouter/openai/gpt-6.2-sol",
-      "models.brain": "openai/gpt-6.1-terra",
+      "models.chat": "openrouter/openai/gpt-6.2-sol",
       theme: "dark",
     });
     expect((await ctx.request("GET", "/settings")).body.theme).toBe("dark");
@@ -362,11 +241,10 @@ describe("settings", () => {
 
   it("validates the known keys and saves nothing on error", async () => {
     const bad = [
-      { "models.hq": "no-slash" },
-      { "media.route": "magic" },
+      { "models.chat": "no-slash" },
+      { "auto.images": "magic" },
       { timezone: "Mars/Olympus" },
-      { "instagram.cookies": 5 },
-      { theme: "dark", "models.brain": null },
+      { theme: "dark", "models.work": null },
     ];
     for (const body of bad) expect((await ctx.request("PUT", "/settings", body)).status, JSON.stringify(body)).toBe(400);
     expect((await ctx.request("GET", "/settings")).body).not.toHaveProperty("theme");
@@ -386,154 +264,8 @@ describe("push", () => {
   });
 
   it("says when Web Push is not configured", async () => {
-    const bare = testContext(testConfig({ vapid: null }));
+    const bare = testApp({ config: { vapid: null } });
     expect((await bare.request("GET", "/push/vapid-public-key")).status).toBe(503);
   });
 });
 
-describe("providers", () => {
-  beforeEach(() => {
-    const openai = { id: "openai", name: "OpenAI", models: { "gpt-6-luna": { id: "gpt-6-luna", name: "Luna" } } };
-    const google = { id: "google", name: "Google", models: { g: { id: "g", name: "G" } } };
-    const zed = { id: "zed", name: "Zed", models: { z: { id: "z", name: "Z" } } };
-    ctx.api.providers = { all: [zed, google, openai], connected: ["openai"] };
-    ctx.api.configured = [openai];
-    ctx.api.methods = {
-      google: [
-        { type: "oauth", label: "OAuth with Google (Antigravity)", prompts: [] },
-        { type: "api", label: "API key" },
-      ],
-    };
-  });
-
-  it("lists providers with models only for connected ones", async () => {
-    const { body } = await ctx.request("GET", "/providers");
-    expect(body.providers).toEqual([
-      { id: "openai", name: "OpenAI", connected: true, models: [{ id: "gpt-6-luna", name: "Luna" }] },
-      { id: "google", name: "Google", connected: false, models: [] },
-      { id: "zed", name: "Zed", connected: false, models: [] },
-    ]);
-    expect(body.auth_methods.google).toEqual([
-      { type: "oauth", label: "OAuth with Google (Antigravity)" },
-      { type: "api", label: "API key" },
-    ]);
-    expect(body.auth_methods.zed).toEqual([{ type: "api", label: "API key" }]);
-  });
-
-  it("runs a sign-in, then reloads OpenCode", async () => {
-    const start = await ctx.request("POST", "/providers/google/oauth/start", { method: 0 });
-    expect(start.body).toEqual({ url: "https://login.example/x", method: "code", instructions: "Paste the code" });
-    expect((await ctx.request("POST", "/providers/google/oauth/finish", { method: 0, code: "good" })).body).toEqual({
-      ok: true,
-    });
-    expect(ctx.api.calls).toEqual(["authorize google 0", "callback google 0 good", "dispose"]);
-    const failed = await ctx.request("POST", "/providers/google/oauth/finish", { method: 0, code: "bad" });
-    expect(failed.status).toBe(400);
-    expect(failed.body.error).toContain("ProviderAuthOauthCallbackFailed");
-  });
-
-  it("joins a second finish request to the one still waiting", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const callback = vi.spyOn(ctx.api, "oauthCallback").mockImplementation(() => gate);
-    const both = Promise.all([
-      ctx.providers.finishOAuth("openai", 1),
-      ctx.providers.finishOAuth("openai", 1),
-    ]);
-    release();
-    await both;
-    expect(callback).toHaveBeenCalledTimes(1);
-  });
-
-  it("sets and removes keys", async () => {
-    await ctx.request("PUT", "/providers/openrouter/key", { key: "sk-test" });
-    await ctx.request("DELETE", "/providers/openrouter/auth");
-    expect(ctx.api.calls).toEqual(["setKey openrouter sk-test", "dispose", "removeAuth openrouter", "dispose"]);
-    expect((await ctx.request("PUT", "/providers/openrouter/key", { key: "" })).status).toBe(400);
-    expect((await ctx.request("DELETE", "/providers/bad%2Fid/auth")).status).toBe(400);
-  });
-
-  it("waits for running agents before reloading OpenCode", async () => {
-    ctx.api.statuses = { ses_1: { type: "busy" } };
-    await ctx.request("PUT", "/providers/openrouter/key", { key: "sk-test" });
-    expect(ctx.api.calls).not.toContain("dispose");
-    ctx.api.statuses = {};
-    await vi.waitFor(() => expect(ctx.api.calls).toContain("dispose"));
-  });
-});
-
-describe("chat routes", () => {
-  it("creates a session, accepts a message with 202 and shows the history", async () => {
-    const created = await ctx.request("POST", "/chat/sessions", { agent: "brain" });
-    expect(created.status).toBe(200);
-    const { id } = created.body;
-    const sent = await ctx.request("POST", `/chat/sessions/${id}/messages`, { text: "hello" });
-    expect(sent.status).toBe(202);
-    await ctx.chat.idle(id);
-
-    expect((await ctx.request("GET", `/chat/sessions/${id}/messages`)).body).toEqual([
-      expect.objectContaining({ role: "user", text: "hello" }),
-      expect.objectContaining({ role: "assistant", text: "ok" }),
-    ]);
-    expect((await ctx.request("GET", "/chat/sessions")).body).toEqual([
-      { id, title: "New session", agent: "brain", updated: "2026-12-01T09:00:00.000Z" },
-    ]);
-    expect((await ctx.request("DELETE", `/chat/sessions/${id}`)).body).toEqual({ ok: true });
-    expect((await ctx.request("GET", `/chat/sessions/${id}/messages`)).status).toBe(404);
-    expect((await ctx.request("GET", "/chat/sessions")).body).toEqual([]);
-  });
-
-  it("hides sessions it did not create (such as library pipeline sessions)", async () => {
-    await ctx.api.createSession("Library extract");
-    expect((await ctx.request("GET", "/chat/sessions")).body).toEqual([]);
-  });
-
-  it("validates chat input", async () => {
-    expect((await ctx.request("POST", "/chat/sessions", { agent: "root" })).status).toBe(400);
-    const { id } = (await ctx.request("POST", "/chat/sessions", { agent: "hq" })).body;
-    const url = `/chat/sessions/${id}/messages`;
-    expect((await ctx.request("POST", url, { text: "  " })).status).toBe(400);
-    expect(
-      (await ctx.request("POST", url, { text: "x", files: [{ mime: "text/plain", url: "file:///etc/passwd" }] }))
-        .status,
-    ).toBe(400);
-    expect((await ctx.request("POST", "/chat/sessions/unknown/messages", { text: "x" })).status).toBe(404);
-  });
-
-  it("allows large attachments on chat messages", async () => {
-    const { id } = (await ctx.request("POST", "/chat/sessions", { agent: "hq" })).body;
-    const url = `data:image/png;base64,${"A".repeat(5_000_000)}`;
-    const res = await ctx.request("POST", `/chat/sessions/${id}/messages`, {
-      text: "",
-      files: [{ mime: "image/png", url }],
-    });
-    expect(res.status).toBe(202);
-    await ctx.chat.idle(id);
-    const history = (await ctx.request("GET", `/chat/sessions/${id}/messages`)).body;
-    expect(history[0].parts).toEqual([{ type: "file", mime: "image/png" }]);
-  });
-
-  it("streams chat events as server-sent events with heartbeats", async () => {
-    const response = await ctx.app.request("/chat/events", {
-      headers: { authorization: `Bearer ${API_TOKEN}` },
-    });
-    expect(response.headers.get("content-type")).toContain("text/event-stream");
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    let received = "";
-    const readUntil = async (marker: string) => {
-      while (!received.includes(marker)) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error("stream ended");
-        received += decoder.decode(value);
-      }
-    };
-    await readUntil(": connected");
-    ctx.events.emit({ session_id: "s1", type: "delta", text: "Hi\nthere" });
-    await readUntil("data:");
-    await readUntil(": ping");
-    const line = received.split("\n").find((l) => l.startsWith("data:"))!;
-    expect(JSON.parse(line.slice(5))).toEqual({ session_id: "s1", type: "delta", text: "Hi\nthere" });
-    await reader.cancel();
-  });
-});

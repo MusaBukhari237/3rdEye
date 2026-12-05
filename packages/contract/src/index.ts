@@ -1,4 +1,6 @@
-// Shared types for 3rdEye. Source of truth: docs/ARCHITECTURE.md
+// Shared types for 3rdEye: to-dos, memory, settings and activity.
+// Other areas have their own files: ./agents, ./apps, ./chat, ./tools and ./live (docs/V3.md).
+import type { HeartbeatSlot, NoticeSettings, Onboarding, Thumb } from "./live.js";
 
 export const APP_NAME = "3rdEye";
 
@@ -7,6 +9,15 @@ export type Source = "me" | "brain" | "library" | "hq" | "job";
 
 /** Where an open to-do stands on the board. A finished one has status "done". */
 export type TodoStage = "todo" | "doing" | "waiting";
+
+export interface TodoOrigin {
+  /** "WhatsApp, Sara", "Email from the bank", "Voice note". */
+  label: string;
+  /** Link outside, or a page inside the app. */
+  url: string;
+  /** The tool that made it. */
+  tool_id?: string;
+}
 
 export interface TodoStep {
   text: string;
@@ -32,6 +43,10 @@ export interface Todo {
   stage: TodoStage;
   /** "" | "art:<name>" | "/files/<id>" (an upload or the picture of a linked page). */
   cover: string;
+  /** What to draw. null = guess a built-in scene from the words. Wins over `cover`. */
+  thumb: Thumb | null;
+  /** Where it came from, so the owner can go back to it. */
+  origin: TodoOrigin | null;
   steps: TodoStep[];
   /** null | "daily" | "weekdays" | "weekly:mon,thu" | "monthly:15" */
   repeat: string | null;
@@ -51,7 +66,7 @@ export type TodoInput = Pick<Todo, "title"> &
   Partial<
     Pick<
       Todo,
-      "gist" | "description" | "project" | "stage" | "cover" | "steps" | "repeat" | "priority" | "due_at" | "remind_at" | "source"
+      "gist" | "description" | "project" | "stage" | "cover" | "thumb" | "origin" | "steps" | "repeat" | "priority" | "due_at" | "remind_at" | "source"
     >
   >;
 
@@ -62,115 +77,28 @@ export interface Today {
   new_captures: number;
 }
 
-export interface Capture {
-  id: string;
-  kind: "text" | "link";
-  content: string;
-  status: "new" | "processed" | "dismissed";
-  note: string;
-  created_at: string;
-  processed_at: string | null;
-}
-
-export type LibraryStatus = "queued" | "downloading" | "analyzing" | "filing" | "done" | "failed";
 export type Platform = "youtube" | "instagram" | "tiktok" | "web" | "pdf" | "other";
 
-export interface LibraryItem {
-  id: string;
-  url: string;
-  title: string;
-  status: LibraryStatus;
-  platform: Platform;
-  department: string;
-  category: string;
-  topic: string;
-  summary: string;
-  note_path: string;
-  error: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface LibraryTreeNode {
-  department: string;
-  categories: { category: string; topics: string[] }[];
-}
-
-export type AgentName = "hq" | "brain" | "library";
-export type AgentRuntime = "opencode" | "builtin";
-
 export interface Settings {
-  "models.brain": string;
-  "models.hq": string;
-  "models.library": string;
-  "models.media": string;
-  "models.media_api": string;
-  "models.fallback": string;
-  "media.route": "antigravity" | "gemini_api";
   timezone: string;
   /** What the agents and the greeting call the person using the app. May be empty. */
   "owner.name": string;
+  onboarding: Onboarding;
+  /** Ids in order: "today", "todos", "memory", "chat", "capture", "tool:<id>". */
+  "nav.order": string[];
   "heartbeat.enabled": boolean;
-  /** Local times, "HH:MM". */
-  "heartbeat.times": string[];
-  "heartbeat.sources": HeartbeatSource[];
-  "models.heartbeat": string;
-  "instagram.cookies": string;
+  "heartbeat.slots": HeartbeatSlot[];
+  "auto.captures": boolean;
+  "auto.heartbeat": boolean;
+  "auto.thumbs": boolean;
+  "auto.tools"?: boolean;
+  "dates.language"?: string;
+  "auto.images": "off" | "ask" | "on";
+  notices: NoticeSettings;
+  /** Command id → "Ctrl+Shift+K". */
+  shortcuts: Record<string, string>;
+  /** Also models.<role>, effort.<role>, models.starred, today.layout, dock. See docs/V3.md. */
   [key: string]: unknown;
-}
-
-export interface ProviderInfo {
-  id: string;
-  name: string;
-  connected: boolean;
-  models: { id: string; name: string }[];
-  base_url?: string;
-}
-
-export interface ProviderKeyInput {
-  key?: string;
-  base_url?: string;
-}
-
-export interface ProvidersResponse {
-  runtime?: AgentRuntime;
-  providers: ProviderInfo[];
-  auth_methods: Record<string, { type: "oauth" | "api"; label: string }[]>;
-}
-
-export interface OAuthStart {
-  url: string;
-  method: "auto" | "code";
-  instructions: string;
-}
-
-export interface ChatSession {
-  id: string;
-  title: string;
-  agent: AgentName;
-  updated: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  parts: unknown[];
-}
-
-export interface ChatEvent {
-  session_id: string;
-  type: "delta" | "done" | "error" | "tool" | "change";
-  text?: string;
-  /** Set when type is "change": something the agent just did, with undo. */
-  activity?: Activity;
-}
-
-/** What the owner is looking at, sent with each message so "this" means something. */
-export interface ChatContext {
-  page: "today" | "todos" | "memory" | "library" | "other";
-  todo_id?: string;
-  note_path?: string;
 }
 
 // Memory: the Obsidian vault
@@ -199,7 +127,7 @@ export interface MemoryNote {
 }
 
 export interface MemoryGraph {
-  nodes: { path: string; title: string; links: number }[];
+  nodes: { path: string; title: string; links: number; folder?: string; updated?: string }[];
   edges: [string, string][];
 }
 
@@ -215,8 +143,9 @@ export interface MemoryVersion {
 export interface Activity {
   id: string;
   at: string;
-  actor: "me" | AgentName | "heartbeat" | "external";
-  kind: "todo" | "memory" | "library" | "capture" | "finding";
+  /** "me", "chat", "capture", "heartbeat", "import", "mcp" (another AI app), "external" (edited outside) or "tool:<id>". */
+  actor: string;
+  kind: "todo" | "memory" | "library" | "capture" | "finding" | "app";
   action: "add" | "update" | "complete" | "delete" | "move";
   /** Plain words: 'Added "Pay the internet bill"'. */
   title: string;
@@ -224,70 +153,4 @@ export interface Activity {
   ref: string;
   can_undo: boolean;
   undone_at: string | null;
-}
-
-// Heartbeat
-
-export type HeartbeatSource = "todos" | "memory" | "chats" | "email";
-
-export interface HeartbeatFinding {
-  id: string;
-  source: HeartbeatSource;
-  title: string;
-  detail: string;
-  /** Where it came from: a link, if there is one. */
-  url: string;
-  /** The to-do it made or is about. */
-  todo_id: string | null;
-  state: "new" | "kept" | "dismissed";
-}
-
-export interface HeartbeatRun {
-  id: string;
-  started_at: string;
-  finished_at: string | null;
-  status: "running" | "done" | "failed";
-  trigger: "schedule" | "manual";
-  summary: string;
-  error: string;
-  findings: HeartbeatFinding[];
-}
-
-export interface Heartbeat {
-  next_run: string | null;
-  runs: HeartbeatRun[];
-}
-
-// Email, read only
-
-export interface MailAccount {
-  id: string;
-  /** What the owner calls it, e.g. "Work". Falls back to the address. */
-  label: string;
-  email: string;
-  host: string;
-  port: number;
-  username: string;
-  status: "ok" | "error";
-  error: string;
-  last_checked: string | null;
-}
-
-/** The password is stored encrypted and never sent back. host, port and username are worked out from the address when left out. */
-export type MailAccountInput = { email: string; password: string; label?: string; host?: string; port?: number; username?: string };
-
-export interface MailMessage {
-  account_id: string;
-  id: string;
-  from: string;
-  subject: string;
-  at: string;
-  unread: boolean;
-  /** The first part of the text, without quoted replies. */
-  snippet: string;
-}
-
-export interface MailMessageDetail extends MailMessage {
-  /** A bounded plain-text excerpt, with quoted replies and attachments omitted. */
-  text: string;
 }

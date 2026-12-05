@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
-import { link, mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { isIP } from "node:net";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { loopback, normalizedIp, publicOrigin, requestBoundary } from "./request.mjs";
+import { ensureBundleLinks } from "./bundle-links.mjs";
+import { directApiPath, loopback, normalizedIp, passThrough, publicOrigin, requestBoundary } from "./request.mjs";
 
 const requireWeb = createRequire(new URL("./web/apps/web/server.js", import.meta.url));
 const webDir = path.resolve(import.meta.dirname, "web/apps/web");
@@ -42,27 +43,17 @@ function desktopSession(secret) {
 }
 
 async function run() {
-  if (process.platform === "win32") {
-    for (const manifest of ["api-links.json", "web-links.json"]) {
-      const entries = JSON.parse(await readFile(path.join(import.meta.dirname, manifest), "utf8"));
-      for (const [file, target] of entries) {
-        // Installers leave out folders that are empty until this link exists.
-        await mkdir(path.dirname(path.join(import.meta.dirname, file)), { recursive: true });
-        await symlink(path.join(import.meta.dirname, target), path.join(import.meta.dirname, file), "junction")
-          .catch((error) => { if (error.code !== "EEXIST") throw error; });
-      }
-    }
-  }
+  await ensureBundleLinks("api-links.json", "web-links.json");
   const desktop = process.argv.includes("--desktop");
   if (desktop && process.stdout.isTTY) throw new Error("Desktop mode must be started by the 3rdEye app.");
   const host = desktop ? "127.0.0.1" : process.env.HOST ?? "127.0.0.1";
-  const rawPort = desktop ? "0" : process.env.PORT ?? "4321";
+  const rawPort = desktop ? process.env.THIRDEYE_DESKTOP_PORT ?? "0" : process.env.PORT ?? "4321";
   const port = Number(rawPort);
   if (!/^\d+$/.test(rawPort) || port > 65535) throw new Error("PORT must be between 0 and 65535.");
   const dataDir = path.resolve(process.env.DATA_DIR || "data");
   const vaultDir = path.resolve(process.env.VAULT_DIR || path.join(dataDir, "vault"));
   const passwordFile = path.join(dataDir, "password.bcrypt");
-  const origin = desktop ? null : publicOrigin(process.env.PUBLIC_ORIGIN);
+  const origin = desktop ? null : publicOrigin(process.env.PUBLIC_ORIGIN || process.env.PUBLIC_URL);
   const trustedProxies = new Set((desktop ? "" : process.env.TRUSTED_PROXIES ?? "")
     .split(",").map((ip) => normalizedIp(ip.trim())).filter(Boolean));
   if ([...trustedProxies].some((ip) => !isIP(ip))) throw new Error("TRUSTED_PROXIES must contain IP addresses separated by commas.");
@@ -88,18 +79,34 @@ async function run() {
     THIRDEYE_STANDALONE: "1",
     DEFAULT_TIMEZONE: process.env.DEFAULT_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
     THIRDEYE_SETUP_CODE: code,
-    THIRDEYE_PASSWORD_FILE: desktop ? "" : passwordFile,
+    THIRDEYE_PASSWORD_FILE: passwordFile,
     APP_PASSWORD_HASH: configuredPassword,
+    THIRDEYE_HAS_PASSWORD: configuredPassword || existsSync(passwordFile) ? "1" : "",
     API_TOKEN: secrets.apiToken,
     SESSION_SECRET: secrets.sessionSecret,
   });
+
+  let serve;
+  const server = createServer((request, response) => {
+    if (serve) serve(request, response);
+    else response.writeHead(503).end("3rdEye is starting");
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen({ host, port }, resolve);
+  });
+  const address = server.address();
+  const localHost = address.address === "0.0.0.0" ? "127.0.0.1" : address.address === "::" ? "::1" : address.address;
+  const localAuthority = localHost.includes(":") ? `[${localHost}]` : localHost;
+  const localUrl = `http://${localAuthority}:${address.port}`;
+  process.env.PUBLIC_URL = origin?.origin ?? localUrl;
+  process.env.TOOLS_DIR ||= path.join(import.meta.dirname, "tools");
 
   const { loadConfig, startServer } = await import("./api/dist/index.js");
   const api = await startServer(loadConfig({
     ...process.env,
     API_HOST: "127.0.0.1",
     PORT: "0",
-    AGENT_RUNTIME: "builtin",
     DATA_DIR: dataDir,
     VAULT_DIR: vaultDir,
     MCP_TOKEN: secrets.mcpToken,
@@ -110,27 +117,24 @@ async function run() {
   const app = requireWeb("next")({ dev: false, dir: webDir, conf: config });
   await app.prepare();
   const handle = app.getRequestHandler();
-  const server = createServer((request, response) => {
+  process.env.__NEXT_PRIVATE_ORIGIN = localUrl;
+  serve = (request, response) => {
     if (!requestBoundary(request, { origin, trustedProxies, desktop }, needsSetup())) {
       response.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
       response.end("This address is not allowed. Use the server IP or configure PUBLIC_ORIGIN.");
       return;
     }
+    if (directApiPath(request.url)) {
+      passThrough(request, response, api.port);
+      return;
+    }
+    process.env.THIRDEYE_HAS_PASSWORD = configuredPassword || existsSync(passwordFile) ? "1" : "";
     handle(request, response).catch((error) => {
       console.error("Web request failed:", error);
       if (!response.headersSent) response.writeHead(500);
       response.end();
     });
-  });
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen({ host, port }, resolve);
-  });
-  const address = server.address();
-  const localHost = address.address === "0.0.0.0" ? "127.0.0.1" : address.address === "::" ? "::1" : address.address;
-  const localAuthority = localHost.includes(":") ? `[${localHost}]` : localHost;
-  // Next uses this address for server-action redirects. Port 0 was not known during prepare().
-  process.env.__NEXT_PRIVATE_ORIGIN = `http://${localAuthority}:${address.port}`;
+  };
   let stopping = false;
   const stop = async () => {
     if (stopping) return;

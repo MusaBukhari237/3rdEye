@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openDatabase, type Db } from "../src/db/index.js";
-import { fetchLinkImage, TodoCovers } from "../src/library/covers.js";
-import { getFile, saveFile } from "../src/repo/files.js";
+import { fetchLinkImage, TodoCovers } from "../src/web/covers.js";
+import { saveFile } from "../src/repo/files.js";
 import { createTodo, getTodo, updateTodo } from "../src/repo/todos.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jk90AAAAASUVORK5CYII=", "base64");
@@ -39,7 +39,7 @@ it("uses the downloaded image ahead of built-in art", async () => {
   const todo = createTodo(db, { title: "Read", cover: "art:reading", description: "https://example.test/" }, zone);
   covers.schedule(todo);
   await vi.waitFor(() => expect(getTodo(db, todo.id).cover).toMatch(/^\/files\//));
-  const file = getFile(db, getTodo(db, todo.id).cover.slice(7));
+  const file = db.prepare("SELECT mime, data FROM files WHERE id = ?").get(getTodo(db, todo.id).cover.slice(7)) as { mime: string; data: Buffer };
   expect(file).toMatchObject({ mime: "image/png", data: png });
   await covers.stop();
 });

@@ -1,0 +1,76 @@
+{
+  "id": "code",
+  "name": "Code watch",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "Broken builds and sites that are down, before others notice.",
+  "about": "An eye on your repositories and websites.\n\n- Failed builds, reviews that wait for you, security warnings\n- Checks every few minutes whether your sites answer, and how fast\n- Tells you when a site's certificate is about to run out\n- Ask your AI to look into a failed build, right from the list\n\nPublic repositories work without signing in. For private ones, give it a GitHub key that can only read.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "code",
+  "cover": "cover.webp",
+  "tint": "#01566f",
+  "category": "work",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Code watch"
+  },
+  "widgets": [
+    {
+      "id": "now",
+      "title": "Code watch",
+      "entry": "ui/widget.html",
+      "size": "small"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Checks builds, reviews and websites"
+  },
+  "server": "server.mjs",
+  "settings": [
+    {
+      "key": "every",
+      "label": "Check sites every",
+      "type": "choice",
+      "options": [
+        {
+          "value": "2",
+          "label": "2 minutes"
+        },
+        {
+          "value": "5",
+          "label": "5 minutes"
+        },
+        {
+          "value": "15",
+          "label": "15 minutes"
+        }
+      ],
+      "default": "5"
+    },
+    {
+      "key": "tell",
+      "label": "Tell me right away when a site is down",
+      "type": "toggle",
+      "default": true,
+      "main": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "refresh",
+      "title": "Check my sites and code",
+      "icon": "code"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "todos:read",
+    "todos:write",
+    "notify",
+    "chat",
+    "apps"
+  ]
+}

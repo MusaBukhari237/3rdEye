@@ -1,14 +1,12 @@
 import type { Todo } from "@thirdeye/contract";
+import type { NoticesService } from "../context.js";
 import type { Db } from "../db/index.js";
 import type { Logger } from "../log.js";
-import { deleteSubscription, listSubscriptions } from "../repo/push.js";
 import { getTimeZone } from "../repo/settings.js";
 import { markReminded, pendingReminders, rollMissedTodos } from "../repo/todos.js";
-import type { PushPayload, PushSender } from "./push.js";
+import type { PushPayload } from "./push.js";
 
 export const REMINDER_INTERVAL_MS = 30_000;
-/** Keep retrying a reminder that could not be delivered anywhere for this long, then give up. */
-const RETRY_FOR_MS = 60 * 60_000;
 
 export function reminderPayload(todo: Todo, timeZone: string): PushPayload {
   const due = todo.due_at
@@ -31,8 +29,7 @@ export class ReminderScheduler {
   constructor(
     private readonly deps: {
       db: Db;
-      /** null when Web Push is not configured: reminders are still marked for the desktop poller. */
-      push: PushSender | null;
+      notices: NoticesService;
       logger: Logger;
       intervalMs?: number;
     },
@@ -52,28 +49,15 @@ export class ReminderScheduler {
   }
 
   async tick(now = new Date()): Promise<void> {
-    if (this.busy) return; // a slow push service must not cause double sends
+    if (this.busy) return;
     this.busy = true;
     try {
-      const { db, push } = this.deps;
-      rollMissedTodos(db, getTimeZone(db), now);
+      const { db, notices } = this.deps;
+      const zone = getTimeZone(db);
+      rollMissedTodos(db, zone, now);
       for (const todo of pendingReminders(db, now)) {
-        const subscriptions = push ? listSubscriptions(db) : [];
-        let delivered = 0;
-        let failed = 0;
-        if (push && subscriptions.length) {
-          const payload = reminderPayload(todo, getTimeZone(db));
-          await Promise.all(
-            subscriptions.map(async (subscription) => {
-              const result = await push.send(subscription, payload);
-              if (result === "gone") deleteSubscription(db, subscription.endpoint);
-              else if (result === "ok") delivered++;
-              else failed++;
-            }),
-          );
-        }
-        const overdueBy = now.getTime() - Date.parse(todo.remind_at!);
-        if (delivered === 0 && failed > 0 && overdueBy < RETRY_FOR_MS) continue;
+        const { title, body, url } = reminderPayload(todo, zone);
+        notices.send({ kind: "reminder", title, body, href: url });
         markReminded(db, todo, now);
       }
     } finally {

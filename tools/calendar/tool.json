@@ -1,0 +1,71 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "Your days, with your to-dos in them.",
+  "about": "Google, Apple and Outlook calendars next to the to-dos you gave a day.\n\n- A week that shows where the free time really is\n- Before a meeting it tells you what to have ready\n- Add things by asking, or by dragging over an empty hour\n- Your AI can look for a free moment\n\nIt reads your other calendars and never changes them. Events you add here live here.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "calendar",
+  "cover": "cover.webp",
+  "tint": "#d41f52",
+  "category": "life",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Calendar"
+  },
+  "widgets": [
+    {
+      "id": "day",
+      "title": "Today's plan",
+      "entry": "ui/widget.html",
+      "size": "tall"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Looks at the days ahead and what to have ready"
+  },
+  "server": "server.mjs",
+  "setup": {
+    "entry": "ui/setup.html"
+  },
+  "settings": [
+    {
+      "key": "from",
+      "label": "My day starts",
+      "type": "time",
+      "default": "09:00"
+    },
+    {
+      "key": "to",
+      "label": "My day ends",
+      "type": "time",
+      "default": "18:00"
+    },
+    {
+      "key": "monday",
+      "label": "Weeks start on Monday",
+      "type": "toggle",
+      "default": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "today",
+      "title": "What's on today",
+      "icon": "calendar"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "todos:read",
+    "todos:write",
+    "memory:read",
+    "notify",
+    "chat",
+    "apps"
+  ]
+}

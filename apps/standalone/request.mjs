@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { request as upstreamRequest } from "node:http";
 
 const hostPattern = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
 
@@ -18,6 +19,48 @@ export function publicOrigin(value) {
     throw new Error("PUBLIC_ORIGIN must be a full origin such as https://eye.example.com");
   }
   return url;
+}
+
+export function directApiPath(target) {
+  const pathname = target.split("?", 1)[0];
+  if (pathname === "/mcp") return true;
+  // Inspect decoded segments before sending an unauthenticated request to the private API.
+  return pathname.startsWith("/t/") && pathname.slice(3).split("/").every((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return ![".", ".."].includes(decoded) && !/[/\\%\p{Cc}]/u.test(decoded);
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function passThrough(incoming, outgoing, apiPort) {
+  const headers = { ...incoming.headers };
+  const connectionHeaders = String(headers.connection ?? "").toLowerCase().split(",").map((name) => name.trim());
+  for (const name of [...connectionHeaders, "host", "cookie", "connection", "upgrade", "keep-alive", "proxy-authorization", "transfer-encoding", "te", "trailer", "expect"]) {
+    delete headers[name];
+  }
+  const upstream = upstreamRequest({
+    hostname: "127.0.0.1", port: apiPort, method: incoming.method, path: incoming.url, headers,
+  }, (response) => {
+    const headers = { ...response.headers };
+    for (const name of ["connection", "keep-alive", "transfer-encoding", "set-cookie"]) delete headers[name];
+    if (String(headers["content-type"]).includes("text/event-stream")) {
+      headers["cache-control"] = "no-cache, no-transform";
+      headers["x-accel-buffering"] = "no";
+    }
+    outgoing.writeHead(response.statusCode ?? 502, headers);
+    response.on("error", () => outgoing.destroy());
+    response.pipe(outgoing);
+  });
+  upstream.on("error", () => {
+    if (outgoing.destroyed) return;
+    if (outgoing.headersSent) outgoing.destroy();
+    else outgoing.writeHead(502).end("Can't reach the server");
+  });
+  outgoing.on("close", () => upstream.destroy());
+  incoming.pipe(upstream);
 }
 
 export function requestBoundary(request, { origin, trustedProxies, desktop }, needsSetup) {

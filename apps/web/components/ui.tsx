@@ -10,19 +10,26 @@ export function Page({
   title,
   aside,
   narrow = false,
+  fill,
   children,
 }: {
   title: ReactNode;
   aside?: ReactNode;
   /** Reading and form pages keep a comfortable width. */
   narrow?: boolean;
+  /** The page doesn't scroll; what is in it does. "pills" keeps clear of the bottom row, "full" goes to the edge. */
+  fill?: "pills" | "full";
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-[160rem] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-44 md:px-5 md:pt-24 md:pb-32 xl:pt-4">
-      <header className="mb-3 flex items-center max-md:min-h-13 max-md:pr-49 md:mb-4 xl:h-19">
+    <div
+      className={`page-top mx-auto w-full max-w-[160rem] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5 md:pt-24 xl:pt-4 ${
+        fill ? `flex h-dvh flex-col pb-[calc(5.75rem+env(safe-area-inset-bottom))] ${fill === "full" ? "md:pb-5" : "md:pb-24"}` : "pb-44 md:pb-32"
+      }`}
+    >
+      <header className="mb-3 flex shrink-0 items-center max-md:min-h-13 max-md:pr-40 md:mb-4 xl:h-19">
         {/* In glass like the other corners: the wallpaper behind it can be any colour. */}
-        <div className="float min-w-0 rounded-[1.75rem] px-4 py-2 md:px-5 xl:max-w-[calc(50vw-16.25rem)]">
+        <div className="page-title float min-w-0 rounded-[1.75rem] px-4 py-2 md:px-5 xl:max-w-[calc(50vw_-_var(--nav-w,36rem)/2_-_2.5rem)]">
           <h1 className="truncate text-xl leading-tight font-medium tracking-tight max-md:text-lg md:text-2xl">{title}</h1>
           {aside && <div className="truncate text-sm leading-tight text-muted">{aside}</div>}
         </div>
@@ -55,14 +62,28 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-3xl border border-dashed border-line px-4 py-8 text-center text-muted">{children}</p>;
 }
 
-export function LoadError({ onRetry, message }: { onRetry: () => void; message?: string }) {
+/** Something went wrong, said calmly: what happened, then what to do. Red is kept for things that are lost. */
+export function Note({ title, detail, children }: { title: ReactNode; detail?: ReactNode; children?: ReactNode }) {
   return (
-    <div role="alert" className="card mb-3 flex items-center justify-between gap-3 rounded-3xl bg-danger-soft p-3 pl-5">
-      <span className="min-w-0 text-sm text-danger">Couldn’t load. {message}</span>
-      <button type="button" className="btn shrink-0" onClick={onRetry}>
-        Retry
-      </button>
+    <div role="status" className="note mb-3">
+      <span className="note-dot" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium leading-snug">{title}</p>
+        {detail && <p className="mt-0.5 text-sm leading-snug text-muted">{detail}</p>}
+      </div>
+      {children && <div className="flex shrink-0 flex-wrap gap-2">{children}</div>}
     </div>
+  );
+}
+
+export function LoadError({ onRetry, message }: { onRetry: () => void; message?: string }) {
+  const away = !message || /reach|fetch|network|failed to|offline|timed? ?out|502|503|504/i.test(message);
+  return (
+    <Note title={away ? "Can’t reach 3rdEye right now" : "This didn’t load"} detail={away ? "It tries again by itself. Your things are safe." : message}>
+      <button type="button" className="btn min-h-10" onClick={onRetry}>
+        Try again
+      </button>
+    </Note>
   );
 }
 
@@ -85,7 +106,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
-          className={`inline-flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 truncate rounded-full px-4 text-sm font-medium transition-colors ${
+          className={`inline-flex min-h-10 min-w-0 flex-auto items-center justify-center gap-2 truncate rounded-full px-4 text-sm font-medium transition-colors ${
             value === option.value ? "bg-ink text-ink-fg shadow-md" : "text-muted hover:text-fg"
           }`}
         >

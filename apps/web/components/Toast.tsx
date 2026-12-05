@@ -5,6 +5,8 @@ import { CloseIcon } from "./icons";
 
 export interface ToastOptions {
   message: string;
+  /** More words under it, at most two lines. */
+  detail?: string;
   actionLabel?: string;
   onAction?: () => void;
   tone?: "error";
@@ -82,22 +84,23 @@ function ToastViewport({ layer }: { layer: string | null }) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4 md:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 px-4 md:bottom-23"
     >
       {active &&
         toasts.map((toast) => (
           <div
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}
-            className={`pointer-events-auto flex w-full max-w-sm items-center gap-1 rounded-2xl py-1 pr-1 pl-4 text-sm shadow-lg ${
-              toast.tone === "error" ? "bg-danger text-surface" : "bg-fg text-bg"
-            }`}
+            className={`toast pointer-events-auto flex w-fit max-w-[min(34rem,100%)] items-center gap-1 rounded-[1.75rem] py-1.5 pr-1.5 pl-5 ${toast.tone === "error" ? "bg-[#c4153f] text-white" : "bg-ink text-ink-fg"}`}
           >
-            <span className="min-w-0 flex-1 break-words py-2">{toast.message}</span>
+            <span className="min-w-0 flex-1 py-1.5 wrap-anywhere">
+              <span className="line-clamp-3 font-medium">{toast.message}</span>
+              {toast.detail && <span className="line-clamp-2 text-sm opacity-75">{toast.detail}</span>}
+            </span>
             {toast.actionLabel && (
               <button
                 type="button"
-                className="min-h-11 shrink-0 rounded-xl px-3 font-bold underline underline-offset-4"
+                className="ml-3 min-h-11 shrink-0 rounded-full bg-current/12 px-5 text-sm font-medium"
                 onClick={() => {
                   dismiss(toast.id);
                   toast.onAction?.();
@@ -106,7 +109,7 @@ function ToastViewport({ layer }: { layer: string | null }) {
                 {toast.actionLabel}
               </button>
             )}
-            <button type="button" aria-label="Dismiss" className="grid size-11 shrink-0 place-items-center" onClick={() => dismiss(toast.id)}>
+            <button type="button" aria-label="Dismiss" className="grid size-11 shrink-0 place-items-center rounded-full opacity-70 hover:opacity-100" onClick={() => dismiss(toast.id)}>
               <CloseIcon width={18} height={18} />
             </button>
           </div>

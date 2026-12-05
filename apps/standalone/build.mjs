@@ -5,10 +5,11 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readlinkSync
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const output = path.join(import.meta.dirname, "dist");
+const output = path.resolve(process.env.THIRDEYE_STANDALONE_OUT ?? path.join(import.meta.dirname, "dist"));
 const web = path.join(root, "apps/web");
 const nextDir = path.join(web, ".next/standalone-build");
 const api = path.join(output, "api");
+const requireSourceApi = createRequire(path.join(root, "apps/api/package.json"));
 
 function run(args, env = {}) {
   const result = spawnSync("pnpm", args, {
@@ -61,7 +62,7 @@ if (!process.argv.includes("--api-only") && !process.argv.includes("--skip-web-b
 run(["--filter", "@thirdeye/api", "build"]);
 rmSync(api, { recursive: true, force: true });
 run(["--config.inject-workspace-packages=true", "--config.node-linker=hoisted",
-  "--filter", "@thirdeye/api", "deploy", "--prod", "apps/standalone/dist/api"]);
+  "--filter", "@thirdeye/api", "deploy", "--prod", api]);
 // Deploy supplies the locked dependency graph. The only API application files needed at runtime are its build and package type.
 for (const entry of readdirSync(api)) {
   if (entry === "node_modules") continue;
@@ -71,6 +72,12 @@ for (const entry of readdirSync(api)) {
 }
 writeFileSync(path.join(api, "package.json"), JSON.stringify({ type: "module" }));
 cpSync(path.join(root, "apps/api/dist"), path.join(api, "dist"), { recursive: true });
+const { build } = createRequire(requireSourceApi.resolve("tsup"))("esbuild");
+await build({
+  stdin: { contents: 'export { desktopSnapshot } from "./index.ts";', resolveDir: path.join(root, "apps/api/src/aichats") },
+  outfile: path.join(api, "dist/desktop-reader.mjs"),
+  bundle: true, packages: "external", platform: "node", target: "node22", format: "esm",
+});
 const requireApi = createRequire(path.join(api, "package.json"));
 const Database = requireApi("better-sqlite3");
 new Database(":memory:").close();
@@ -107,6 +114,21 @@ if (!process.argv.includes("--api-only")) {
   });
   writeFileSync(path.join(output, "web-links.json"), JSON.stringify(webLinks));
 }
-for (const name of ["launch.mjs", "request.mjs"]) {
+for (const name of ["launch.mjs", "request.mjs", "bundle-links.mjs", "read-ai-chats.mjs"]) {
   copyFileSync(path.join(import.meta.dirname, name), path.join(output, name));
+}
+cpSync(path.join(root, "packages/tool-sdk/kit"), path.join(output, "tool-kit"), { recursive: true });
+
+const toolsDir = path.join(root, "tools");
+const bundledTools = path.join(output, "tools");
+rmSync(bundledTools, { recursive: true, force: true });
+if (existsSync(toolsDir)) {
+  for (const tool of readdirSync(toolsDir, { withFileTypes: true })) {
+    if (!tool.isDirectory()) continue;
+    const source = path.join(toolsDir, tool.name);
+    const target = path.join(bundledTools, tool.name);
+    if (existsSync(path.join(source, "package.json"))) run(["--filter", `./tools/${tool.name}`, "run", "--if-present", "build"]);
+    if (!existsSync(path.join(source, "dist", "tool.json"))) continue;
+    cpSync(path.join(source, "dist"), path.join(target, "dist"), { recursive: true });
+  }
 }

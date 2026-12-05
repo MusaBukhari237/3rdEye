@@ -19,7 +19,7 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: "porcelain", name: "Porcelain", tone: "light" },
 ];
 
-export const SCALE = { min: 80, max: 130, step: 5 } as const;
+export const SCALE = { min: 80, max: 150, step: 5 } as const;
 
 export interface Prefs {
   theme: Theme;
@@ -32,6 +32,10 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = { theme: "dark", dark: "ribbon-dark", light: "ribbon-light", scale: 100 };
 export const KEY = "thirdeye-look";
 
+/** The owner's own wallpaper per tone: a file id, kept in this browser. */
+export const WALL_KEY = { dark: "thirdeye-wall-dark", light: "thirdeye-wall-light" } as const;
+
 /** Runs before the first paint (see app/layout.tsx), so it has to stand alone. */
-export const PREFS_SCRIPT = `(function(){try{var p=Object.assign(${JSON.stringify(DEFAULT_PREFS)},JSON.parse(localStorage.getItem("${KEY}")||"{}"));}catch(e){p=${JSON.stringify(DEFAULT_PREFS)}}
-var t=p.theme==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):p.theme;var r=document.documentElement;r.dataset.theme=t;r.style.setProperty("--ui",String(p.scale/100));r.style.setProperty("--wall","url(/wall/"+p[t]+".webp)");})()`;
+export const PREFS_SCRIPT = `(function(){var w="";try{var p=Object.assign(${JSON.stringify(DEFAULT_PREFS)},JSON.parse(localStorage.getItem("${KEY}")||"{}"));}catch(e){p=${JSON.stringify(DEFAULT_PREFS)}}
+var t=p.theme==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):p.theme;try{w=localStorage.getItem("thirdeye-wall-"+t)||""}catch(e){}
+var r=document.documentElement;r.dataset.theme=t;r.style.setProperty("--ui",String(p.scale/100));r.style.setProperty("--wall","url("+(/^[0-9A-HJKMNP-TV-Z]{26}$/.test(w)?"/api/proxy/files/"+w:"/wall/"+p[t]+".webp")+")");})()`;

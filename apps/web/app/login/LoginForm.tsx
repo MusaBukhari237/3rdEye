@@ -10,7 +10,7 @@ export function LoginForm({ next }: { next: string }) {
     <form action={action} className="space-y-3">
       <input type="hidden" name="next" value={next} />
       <input
-        className="field min-h-13 text-center"
+        className="field min-h-14 rounded-full text-center text-lg"
         type="password"
         name="password"
         placeholder="Password"
@@ -20,11 +20,11 @@ export function LoginForm({ next }: { next: string }) {
         autoFocus
         required
       />
-      <button type="submit" className="btn btn-primary min-h-13 w-full text-base" disabled={pending}>
+      <button type="submit" className="btn btn-primary min-h-14 w-full text-base" disabled={pending}>
         {pending && <Spinner />}
-        Log in
+        Come in
       </button>
-      <p id="login-error" role="alert" className="min-h-6 text-center text-sm text-danger">
+      <p id="login-error" role="alert" className="text-center text-sm text-danger empty:hidden">
         {pending ? "" : state.error}
       </p>
     </form>

@@ -1,2 +1,2 @@
 # Library index
-> Department → Category → Topic. Maintained by the Library agent.
+Find saved sources by department, category and topic.

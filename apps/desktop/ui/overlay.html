@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3rdEye</title>
+  <link rel="stylesheet" href="setup.css">
+  <link rel="stylesheet" href="overlay.css">
+  <script src="overlay.js" defer></script>
+</head>
+<body>
+  <section id="recorder" class="glass recorder" aria-label="Voice recorder" hidden>
+    <div class="controls">
+      <span class="live" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></span>
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <output id="time" aria-label="Recorded so far">0:00</output>
+      <button id="pause" class="round" type="button" aria-label="Pause" title="Pause" disabled><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button>
+      <button id="cancel" class="round" type="button" aria-label="Throw away" title="Throw away"><svg viewBox="0 0 24 24"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button>
+      <button id="stop" class="primary" type="button" disabled>Done</button>
+    </div>
+    <div class="destination" role="group" aria-label="Where it goes">
+      <button type="button" data-to="capture" aria-pressed="true">Let 3rdEye sort it</button>
+      <button type="button" data-to="chat" aria-pressed="false">Ask in a new chat</button>
+    </div>
+    <p class="message" id="record-status" role="status"></p>
+  </section>
+
+  <section id="clipboard" class="glass clip" aria-label="Screenshot copied" hidden>
+    <button class="primary" type="button" id="send-clipboard">
+      <svg class="eye-mark" viewBox="0 0 512 512" aria-hidden="true"><g fill="none" stroke="#3b7bff" stroke-width="62"><path d="M278 66C172 130 124 190 124 256s48 126 110 176"/><path d="M234 446c106-64 154-124 154-190S340 130 278 80"/></g><circle cx="256" cy="256" r="62" fill="#9fd400" stroke="none"/></svg>
+      Send to 3rdEye
+    </button>
+    <button class="round" type="button" id="close-clipboard" aria-label="Not this one"><svg viewBox="0 0 24 24"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button>
+  </section>
+
+  <section id="screenshot" aria-label="Take a screenshot" hidden>
+    <img id="desktop-image" alt="" draggable="false">
+    <div id="selection" aria-hidden="true" hidden></div>
+    <form id="shot-toolbar" class="glass">
+      <span id="shot-hint">Drag over a part</span>
+      <input id="shot-text" aria-label="Say something about it" placeholder="Say something about it" maxlength="2000">
+      <button id="region" class="primary" type="button" disabled>Send this part</button>
+      <button id="window" type="button" disabled>The window</button>
+      <button id="full" type="button">Everything</button>
+      <button id="cancel-shot" class="round" type="button" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button>
+      <p class="message" id="shot-status" role="status" hidden></p>
+    </form>
+  </section>
+
+  <section id="quick" hidden>
+    <form class="glass">
+      <textarea id="quick-text" aria-label="Quick capture" placeholder="A thought, a link, anything" rows="4" maxlength="20000" required></textarea>
+      <div class="controls">
+        <p class="message" id="quick-status" role="status"></p>
+        <button id="cancel-quick" type="button">Cancel</button>
+        <button class="primary" type="submit">Capture</button>
+      </div>
+    </form>
+  </section>
+</body>
+</html>

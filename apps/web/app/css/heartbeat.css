@@ -1,0 +1,176 @@
+/* Heartbeat page and what it found. */
+
+/* Measured by its own room, so a bigger app size gets fewer columns. */
+:has(> .heart-page) { container-type: inline-size; }
+
+.heart-page {
+  display: grid;
+  gap: 1rem;
+}
+
+@container (min-width: 42rem) {
+  .heart-page { grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr); align-items: start; }
+}
+
+@container (min-width: 58rem) {
+  .heart-page {
+    grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr) 15rem;
+    align-items: stretch;
+    height: calc(100dvh - 18.5rem);
+    min-height: 32rem;
+  }
+}
+
+@container (min-width: 74rem) {
+  .heart-page {
+    grid-template-columns: 22rem minmax(0, 1fr) 18rem;
+    height: calc(100dvh - 12.5rem);
+  }
+}
+
+.big-heart {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 10rem;
+  height: 10rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: radial-gradient(circle, var(--surface-2) 45%, transparent 72%);
+}
+
+.big-heart > svg {
+  width: 6.5rem;
+  height: 6.5rem;
+  transition: color 0.5s, filter 0.5s;
+}
+
+.big-heart[data-beating] {
+  background: radial-gradient(circle, rgb(255 51 85 / 0.28) 20%, transparent 70%);
+}
+
+.big-heart[data-beating] > svg {
+  color: #ff3355;
+  fill: currentColor;
+  filter: drop-shadow(0 1rem 1.5rem rgb(255 51 85 / 0.5));
+  animation: heartbeat 1.15s infinite;
+}
+
+.big-heart[data-beating]::before,
+.big-heart[data-beating]::after {
+  content: "";
+  position: absolute;
+  inset: 1.25rem;
+  border-radius: inherit;
+  border: 2px solid rgb(255 51 85 / 0.5);
+  animation: heart-ring 1.15s ease-out infinite;
+}
+
+.big-heart[data-beating]::after {
+  animation-delay: 0.3s;
+}
+
+.lane {
+  border-radius: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.lane-icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.875rem;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.lane[data-state="done"] .lane-icon {
+  color: #10210a;
+  background: var(--lime);
+}
+
+.lane[data-state="busy"] .lane-icon {
+  color: #fff;
+  background: #ff3355;
+}
+
+.lane[data-state="problem"] .lane-icon {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.step {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+}
+
+.step-dot {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--solid);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.step[data-kind="change"] .step-dot {
+  color: #10210a;
+  background: var(--lime);
+}
+
+.step[data-kind="problem"] .step-dot {
+  color: var(--danger);
+}
+
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.25rem;
+  bottom: -0.75rem;
+  left: 0.65625rem;
+  width: 1.5px;
+  background: var(--line);
+}
+
+.finding {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.625rem;
+}
+
+.finding[data-state="dismissed"] {
+  opacity: 0.55;
+}
+
+.finding-pic {
+  position: relative;
+  isolation: isolate;
+  width: 5.5rem;
+  min-height: 5.5rem;
+  flex-shrink: 0;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 0.9375rem;
+}
+
+.finding-source {
+  position: absolute;
+  bottom: 0.375rem;
+  left: 0.375rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  color: #0a0e1e;
+  background: rgb(255 255 255 / 0.92);
+}

@@ -1,0 +1,47 @@
+/* Small windows that float over whatever you are doing. */
+body { overflow: hidden; }
+.glass { border-radius: 1.9rem; }
+svg { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.round { width: 44px; padding: 0; }
+.message { color: var(--muted); font-size: .875rem; line-height: 1.35; }
+.message:empty { display: none; }
+#recorder, #clipboard, #quick { margin: .5rem; animation: rise .35s var(--ease) backwards; }
+
+/* Voice: one line. A wave, the time, and where it goes. */
+.recorder { padding: .6rem; }
+.controls { display: flex; align-items: center; gap: .5rem; }
+#wave { flex: 1; min-width: 0; height: 44px; }
+#time { min-width: 2.9rem; font-size: 1.15rem; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.live { display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: 50%; color: #fff; background: radial-gradient(100% 100% at 75% 10%, #ff8fa8, transparent 65%), #ff2d55; box-shadow: 0 0 0 0 rgb(255 45 85 / .5); animation: live 1.6s ease-out infinite; }
+[data-paused] .live { animation: none; filter: grayscale(1); opacity: .7; }
+#stop { min-width: 5.5rem; }
+.destination { display: flex; align-items: center; gap: .25rem; margin-top: .55rem; padding: .2rem; border-radius: 999px; background: var(--soft); }
+.destination button { flex: 1; min-height: 36px; border: 0; background: none; color: var(--muted); }
+.destination [aria-pressed="true"], .destination [aria-pressed="true"]:hover { color: var(--on-ink); background: var(--ink); }
+.recorder .message { margin: .5rem .75rem .1rem; }
+
+/* After a screenshot was copied */
+.clip { display: flex; align-items: center; gap: .25rem; padding: .3rem; border-radius: 999px; }
+.clip .primary { flex: 1; }
+.clip .eye-mark { width: 1.35rem; height: 1.35rem; }
+.clip .round { border-color: transparent; background: none; color: var(--muted); }
+
+/* Taking a screenshot */
+#screenshot { position: fixed; inset: 0; background: #10152a; cursor: crosshair; touch-action: none; }
+#desktop-image { display: block; width: 100%; height: 100%; pointer-events: none; }
+#screenshot::after { content: ""; position: absolute; inset: 0; background: rgb(4 7 20 / .28); pointer-events: none; transition: opacity .15s; }
+#screenshot:has(#selection:not([hidden]))::after { opacity: 0; }
+#selection { position: absolute; border-radius: 10px; outline: 2.5px solid #fff; box-shadow: 0 0 0 300vmax rgb(4 7 20 / .5), 0 0 0 6px rgb(255 255 255 / .2); pointer-events: none; }
+#shot-toolbar { position: absolute; z-index: 1; bottom: 2rem; left: 50%; display: flex; width: max-content; max-width: calc(100% - 2rem); flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; padding: .5rem; border-radius: 1.9rem; transform: translateX(-50%); cursor: default; }
+#shot-hint { padding-inline: .9rem .4rem; white-space: nowrap; }
+#shot-toolbar input { width: 15rem; border-radius: 999px; }
+#shot-toolbar .message { width: 100%; padding: .2rem 1rem .4rem; text-align: center; color: var(--danger); }
+
+/* A quick thought */
+#quick form { padding: .7rem; }
+#quick textarea { display: block; width: 100%; padding: .6rem .8rem; border: 0; background: none; font-size: 1.15rem; line-height: 1.4; resize: none; user-select: text; }
+#quick textarea:focus { background: none; }
+#quick .controls { justify-content: flex-end; }
+#quick .message { flex: 1; padding-left: .8rem; }
+
+@keyframes live { to { box-shadow: 0 0 0 .7rem rgb(255 45 85 / 0); } }

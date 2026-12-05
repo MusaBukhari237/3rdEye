@@ -1,0 +1,20 @@
+{
+  "name": "@thirdeye/tool-calendar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "thirdeye-tool build",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@thirdeye/tool-sdk": "workspace:*",
+    "@thirdeye/tool-ui": "workspace:*",
+    "@types/node": "^22.20.7",
+    "preact": "^10.27.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "node-ical": "0.27.3"
+  }
+}

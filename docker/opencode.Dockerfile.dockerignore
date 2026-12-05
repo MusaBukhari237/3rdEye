@@ -1,9 +1,0 @@
-# Used instead of a root .dockerignore when building docker/opencode.Dockerfile (BuildKit).
-*
-!vault
-!docker/opencode-entrypoint.sh
-# Left over from running OpenCode inside the repo's vault locally.
-vault/**/node_modules
-vault/.opencode/package.json
-vault/.opencode/package-lock.json
-vault/.obsidian/workspace*.json

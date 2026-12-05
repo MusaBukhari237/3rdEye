@@ -1,7 +1,8 @@
-use std::{fs, io, path::Path};
+use std::{collections::BTreeMap, fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
+use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
@@ -15,7 +16,9 @@ pub struct Config {
     #[serde(flatten)]
     pub mode: Option<Mode>,
     #[serde(default)]
-    pub share_unread: bool,
+    pub chat_sharing: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub chat_source: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -91,7 +94,7 @@ pub fn load(path: &Path, legacy: Option<&Path>) -> Result<Config, String> {
             let url = parse_web_url(legacy.url.trim())?;
             let config = Config {
                 mode: Some(Mode::Remote { url }),
-                share_unread: false,
+                ..Config::default()
             };
             save(path, &config)
                 .map_err(|_| "The old server address could not be saved in 3rdEye.")?;
@@ -142,9 +145,19 @@ mod tests {
         assert!(
             matches!(config.mode, Some(Mode::Remote { url }) if url.as_str() == "https://example.com/")
         );
-        assert!(!config.share_unread);
+        assert!(config.chat_sharing.is_empty());
         fs::write(&old, "corrupt").unwrap();
         assert!(load(&new, Some(&old)).is_ok());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn older_consent_does_not_enable_the_new_chat_reader() {
+        let config: Config = serde_json::from_str(
+            r#"{"mode":"remote","url":"https://example.com/","share_unread":true}"#,
+        )
+        .unwrap();
+        assert!(config.chat_sharing.is_empty());
+        assert!(config.chat_source.is_none());
     }
 }

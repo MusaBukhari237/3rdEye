@@ -1,39 +1,15 @@
 use std::{
-    env,
     fs::{self, File},
     io::{BufRead, BufReader, Write},
-    os::windows::{io::AsRawHandle, process::CommandExt},
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command, Stdio},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 
+use crate::platform::{child_environment, plain_path, ChildGroup};
 use serde::Deserialize;
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, HANDLE},
-    System::{
-        JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        },
-        Threading::CREATE_NO_WINDOW,
-    },
-};
-
-/// Windows gives an installed app its folder as `\\?\C:\...`. Node cannot start from such a path.
-fn plain_path(path: &Path) -> PathBuf {
-    let text = path.to_string_lossy();
-    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
-        return PathBuf::from(format!(r"\\{share}"));
-    }
-    match text.strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
-        _ => path.to_path_buf(),
-    }
-}
 
 #[derive(Deserialize)]
 pub struct Ready {
@@ -41,48 +17,18 @@ pub struct Ready {
     pub session: String,
 }
 
-struct Job(isize);
-
-impl Job {
-    fn attach(child: &Child) -> std::io::Result<Self> {
-        unsafe {
-            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            if handle.is_null() {
-                return Err(std::io::Error::last_os_error());
-            }
-            let job = Self(handle as isize);
-            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            if SetInformationJobObject(
-                handle,
-                JobObjectExtendedLimitInformation,
-                (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                std::mem::size_of_val(&info) as u32,
-            ) == 0
-                || AssignProcessToJobObject(handle, child.as_raw_handle().cast()) == 0
-            {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(job)
-        }
-    }
-}
-
-impl Drop for Job {
-    fn drop(&mut self) {
-        unsafe {
-            CloseHandle(self.0 as HANDLE);
-        }
-    }
-}
-
 pub struct LocalServer {
     child: Child,
-    _job: Job,
+    _job: ChildGroup,
 }
 
 impl LocalServer {
-    pub fn start(bundle: &Path, data: &Path, vault: &Path) -> Result<(Self, Ready), String> {
+    pub fn start(
+        bundle: &Path,
+        data: &Path,
+        vault: &Path,
+        isolated: bool,
+    ) -> Result<(Self, Ready), String> {
         let (bundle, data, vault) = (plain_path(bundle), plain_path(data), plain_path(vault));
         let node = bundle.join("node.exe");
         let launcher = bundle.join("launch.mjs");
@@ -99,27 +45,38 @@ impl LocalServer {
         let mut log = File::create(&log_path)
             .map_err(|error| format!("Could not open the server log. {error}"))?;
         let stderr = log.try_clone().map_err(|error| error.to_string())?;
-        let git = bundle.join("git/cmd");
-        let path = env::join_paths(
-            std::iter::once(git).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-        )
-        .map_err(|error| error.to_string())?;
-        let mut child = Command::new(node)
+        let mut command = Command::new(node);
+        child_environment(&mut command, &bundle).map_err(|error| error.to_string())?;
+        if isolated {
+            let profile = data.join("test-profile");
+            fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
+            for variable in [
+                "HOME",
+                "USERPROFILE",
+                "APPDATA",
+                "LOCALAPPDATA",
+                "XDG_CONFIG_HOME",
+            ] {
+                command.env(variable, &profile);
+            }
+            command
+                .env_remove("CODEX_HOME")
+                .env_remove("CLAUDE_CONFIG_DIR");
+        }
+        let mut child = command
             .arg(launcher)
             .arg("--desktop")
             .env("DATA_DIR", &data)
             .env("VAULT_DIR", &vault)
-            .env("PATH", path)
             .env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .current_dir(&data)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(stderr)
-            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|error| format!("Could not start the local server. {error}"))?;
-        let job = match Job::attach(&child) {
+        let job = match ChildGroup::attach(&child) {
             Ok(job) => job,
             Err(error) => {
                 let _ = child.kill();
@@ -175,9 +132,16 @@ impl LocalServer {
     }
 }
 
+impl Drop for LocalServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn node_gets_ordinary_paths() {

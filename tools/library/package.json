@@ -1,0 +1,23 @@
+{
+  "name": "@thirdeye/tool-library",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "thirdeye-tool build",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "linkedom": "0.18.15",
+    "undici": "7.30.2",
+    "unpdf": "2.2.3"
+  },
+  "devDependencies": {
+    "@thirdeye/tool-sdk": "workspace:*",
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3",
+    "@thirdeye/tool-ui": "workspace:*",
+    "preact": "^10.27.2"
+  }
+}

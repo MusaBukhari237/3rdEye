@@ -1,0 +1,22 @@
+{
+  "name": "@thirdeye/tool-mail",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "thirdeye-tool build",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@thirdeye/tool-sdk": "workspace:*",
+    "@thirdeye/tool-ui": "workspace:*",
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3",
+    "preact": "^10.27.2"
+  },
+  "dependencies": {
+    "imapflow": "2.12.2",
+    "linkedom": "0.18.15",
+    "postal-mime": "4.2.1"
+  }
+}

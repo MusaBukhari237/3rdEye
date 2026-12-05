@@ -1,5 +1,6 @@
 import { ulid } from "ulid";
-import { OpencodeError } from "../opencode/api.js";
+import { AgentError } from "../context.js";
+import { usageLimit } from "../agents/errors.js";
 import { boundedText } from "./providers.js";
 
 export type ContentPart =
@@ -52,7 +53,7 @@ function completionFrame(json: string): CompletionFrame {
   } catch {
     // Provider data can contain secrets. Never show or log invalid response content.
   }
-  throw new OpencodeError(502, "The provider sent an invalid completion");
+  throw new AgentError("The provider sent an invalid completion");
 }
 
 async function* eventData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -65,7 +66,7 @@ async function* eventData(body: ReadableStream<Uint8Array>): AsyncGenerator<stri
     for (;;) {
       const { value, done } = await reader.read();
       if (value) bytes += value.length;
-      if (bytes > MAX_RESPONSE_BYTES) throw new OpencodeError(502, "The provider stream exceeded the size limit");
+      if (bytes > MAX_RESPONSE_BYTES) throw new AgentError("The provider stream exceeded the size limit");
       pending += decoder.decode(value, { stream: !done });
       if (done) pending += "\n\n";
       let newline: number;
@@ -93,22 +94,22 @@ export async function readCompletion(response: Response, onText: (delta: string)
   const reasoning: unknown[] = [];
 
   const accept = (chunk: CompletionFrame) => {
-    if (chunk.error) throw new OpencodeError(502, "The provider reported an error while generating the reply");
+    if (chunk.error) throw usageLimit(chunk.error) ?? new AgentError("The AI could not finish its reply. Try again.");
     const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
     if (!choice) return;
     const delta = choice.delta ?? choice.message;
     if (choice.finish_reason) finish = choice.finish_reason;
     if (typeof delta?.content === "string" && delta.content) {
       text += delta.content;
-      if (text.length > MAX_TEXT) throw new OpencodeError(502, "The provider's reply exceeded the text limit");
+      if (text.length > MAX_TEXT) throw new AgentError("The provider's reply exceeded the text limit");
       onText(delta.content);
     }
     if (Array.isArray(delta?.reasoning_details)) reasoning.push(...delta.reasoning_details.slice(0, 100 - reasoning.length));
     if (!Array.isArray(delta?.tool_calls)) return;
     for (const [position, item] of delta.tool_calls.entries()) {
-      if (!item || typeof item !== "object") throw new OpencodeError(502, "The provider sent an invalid tool call");
+      if (!item || typeof item !== "object") throw new AgentError("The provider sent an invalid tool call");
       const index = typeof item.index === "number" ? item.index : position;
-      if (!Number.isInteger(index) || index < 0 || index >= MAX_CALLS) throw new OpencodeError(502, "The provider exceeded the tool-call limit");
+      if (!Number.isInteger(index) || index < 0 || index >= MAX_CALLS) throw new AgentError("The provider exceeded the tool-call limit");
       const call = calls.get(index) ?? { id: "", type: "function", function: { name: "", arguments: "" } };
       if (typeof item.id === "string" && call.id !== item.id) call.id += item.id;
       if (typeof item.function?.name === "string" && call.function.name !== item.function.name) call.function.name += item.function.name;
@@ -118,7 +119,7 @@ export async function readCompletion(response: Response, onText: (delta: string)
       }
       if (item.extra_content !== undefined) call.extra_content = item.extra_content;
       if (call.id.length > 128 || call.function.name.length > 64 || call.function.arguments.length > MAX_ARGUMENTS) {
-        throw new OpencodeError(502, "The provider sent an oversized tool call");
+        throw new AgentError("The provider sent an oversized tool call");
       }
       calls.set(index, call);
     }
@@ -136,15 +137,15 @@ export async function readCompletion(response: Response, onText: (delta: string)
       accept(completionFrame(event));
     }
   }
-  if (!ended && !finish) throw new OpencodeError(502, "The provider stream ended early");
-  if (finish === "length") throw new OpencodeError(502, "The provider truncated the reply");
-  if (finish === "content_filter" || finish === "error") throw new OpencodeError(502, "The provider did not complete the reply");
+  if (!ended && !finish) throw new AgentError("The provider stream ended early");
+  if (finish === "length") throw new AgentError("The provider truncated the reply");
+  if (finish === "content_filter" || finish === "error") throw new AgentError("The provider did not complete the reply");
   const seen = new Set<string>();
   const ordered = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(call.id) || seen.has(call.id)) call.id = `call_${ulid()}`;
     seen.add(call.id);
     return call;
   });
-  if (!ordered.length && !text.trim()) throw new OpencodeError(502, "The provider returned an empty reply");
+  if (!ordered.length && !text.trim()) throw new AgentError("The provider returned an empty reply");
   return { text, calls: ordered, reasoning };
 }

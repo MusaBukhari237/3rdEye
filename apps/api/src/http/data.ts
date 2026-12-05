@@ -1,12 +1,10 @@
-/** Routes that only touch the database: to-dos, captures, library queue, settings, push. */
+/** Routes that only touch the database: to-dos, settings, push. */
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Config } from "../config.js";
 import type { Db } from "../db/index.js";
+import type { Live } from "../live.js";
 import { badRequest, HttpError } from "../errors.js";
-import { detectPlatform } from "../library/platform.js";
-import { createCapture, listCaptures, updateCapture } from "../repo/captures.js";
-import { libraryTree, listLibrary, queueUrl, retryLibraryItem } from "../repo/library.js";
 import { saveSubscription } from "../repo/push.js";
 import { getSettings, getTimeZone, saveSettings } from "../repo/settings.js";
 import { createTodo, deleteTodo, dueReminders, getToday, listTodos, updateTodo } from "../repo/todos.js";
@@ -24,11 +22,14 @@ function statusQuery<T extends z.ZodType>(schema: T, value: string | undefined):
 export function dataRoutes(deps: {
   db: Db;
   config: Config;
-  onLibraryQueued: () => void;
-  onCaptureCreated?: () => void;
+  live: Live;
   onTodoSaved?: (todo: ReturnType<typeof createTodo>) => void;
 }): Hono {
-  const { db, config } = deps;
+  const { db, config, live } = deps;
+  const saved = (todo: ReturnType<typeof createTodo>) => {
+    deps.onTodoSaved?.(todo);
+    live.changed("todos");
+  };
   const app = new Hono();
   const zone = () => getTimeZone(db);
 
@@ -38,55 +39,29 @@ export function dataRoutes(deps: {
   });
   app.post("/todos", async (c) => {
     const todo = createTodo(db, await readBody(c, schemas.todoCreate), zone());
-    deps.onTodoSaved?.(todo);
+    saved(todo);
     return c.json(todo);
   });
   app.patch("/todos/:id", async (c) => {
     const todo = updateTodo(db, c.req.param("id"), await readBody(c, schemas.todoPatch), zone());
-    deps.onTodoSaved?.(todo);
+    saved(todo);
     return c.json(todo);
   });
   app.delete("/todos/:id", (c) => {
     deleteTodo(db, c.req.param("id"));
+    live.changed("todos");
     return c.json({ ok: true });
   });
 
   app.get("/today", (c) => c.json(getToday(db, zone())));
   app.get("/reminders/due", (c) => c.json(dueReminders(db)));
 
-  app.get("/captures", (c) =>
-    c.json(listCaptures(db, statusQuery(z.enum([...schemas.captureStatus.options, "all"]), c.req.query("status")))),
-  );
-  app.post("/captures", async (c) => {
-    const capture = createCapture(db, await readBody(c, schemas.captureCreate));
-    deps.onCaptureCreated?.();
-    return c.json(capture);
-  });
-  app.patch("/captures/:id", async (c) =>
-    c.json(updateCapture(db, c.req.param("id"), await readBody(c, schemas.capturePatch))),
-  );
-
-  app.get("/library", (c) => {
-    const status = statusQuery(z.enum([...schemas.libraryStatus.options, "all"]), c.req.query("status"));
-    return c.json(listLibrary(db, { status, q: c.req.query("q") }));
-  });
-  app.get("/library/tree", (c) => c.json(libraryTree(db)));
-  app.post("/library", async (c) => {
-    const { urls } = await readBody(c, schemas.libraryAdd);
-    const items = db.transaction(() =>
-      [...new Set(urls.map((url) => new URL(url).href))].map((url) => queueUrl(db, url, detectPlatform(url))),
-    )();
-    deps.onLibraryQueued();
-    return c.json(items);
-  });
-  app.post("/library/:id/retry", (c) => {
-    const item = retryLibraryItem(db, c.req.param("id"));
-    deps.onLibraryQueued();
-    return c.json(item);
-  });
-
   app.get("/settings", (c) => c.json(getSettings(db)));
-  app.put("/settings", async (c) => c.json(saveSettings(db, await readBody(c, schemas.settingsPatch))));
+  app.put("/settings", async (c) => {
+    const settings = saveSettings(db, await readBody(c, schemas.settingsPatch));
+    live.changed("settings");
+    return c.json(settings);
+  });
 
   app.get("/push/vapid-public-key", (c) => {
     if (!config.vapid) throw new HttpError(503, "Web Push is not configured (set the VAPID_* variables)");

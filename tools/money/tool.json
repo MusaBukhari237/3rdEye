@@ -1,0 +1,78 @@
+{
+  "id": "money",
+  "name": "Bills",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "What you pay for, and when the next one is due.",
+  "about": "Every subscription and bill on one page.\n\n- What a month and a year really cost\n- A to-do before something renews or is due\n- Notices when a price goes up, a trial ends, or you pay twice for the same thing\n- Say \"Netflix, 12 dollars, every month\" or show it a bill\n- With the Mail tool it finds them for you, and you say yes or no\n\nNothing is connected to your bank.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "money",
+  "cover": "cover.webp",
+  "tint": "#3b3fe0",
+  "category": "life",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Bills"
+  },
+  "widgets": [
+    {
+      "id": "next",
+      "title": "Coming up",
+      "entry": "ui/widget.html",
+      "size": "small"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Sees which bills are coming"
+  },
+  "server": "server.mjs",
+  "settings": [
+    {
+      "key": "currency",
+      "label": "Show totals in",
+      "type": "text",
+      "default": "USD",
+      "help": "Three letters, like EUR."
+    },
+    {
+      "key": "before",
+      "label": "Remind me",
+      "type": "choice",
+      "options": [
+        {
+          "value": "1",
+          "label": "One day before"
+        },
+        {
+          "value": "3",
+          "label": "Three days before"
+        },
+        {
+          "value": "7",
+          "label": "A week before"
+        }
+      ],
+      "default": "3"
+    }
+  ],
+  "commands": [
+    {
+      "id": "look",
+      "title": "Look for new bills",
+      "icon": "money"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "ai:media",
+    "todos:read",
+    "todos:write",
+    "files",
+    "notify",
+    "chat",
+    "mail:read"
+  ]
+}

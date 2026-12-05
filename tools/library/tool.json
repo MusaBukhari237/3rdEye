@@ -1,0 +1,72 @@
+{
+  "id": "library",
+  "name": "Library",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "Save anything from the internet and have it read for you.",
+  "about": "Articles, videos, posts, PDFs, threads, code. Paste a link and it is read, summed up and connected to what you already know.\n\n- Reads most of the internet at no extra cost\n- For sites that need you to be signed in, it uses a sign-in you give it, and tells you when that runs out\n- Ideas come back when they are useful, like when a to-do is about the same thing\n- Ask your whole library a question and get the sources with the answer\n\nEverything is kept as plain notes in your memory.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "book",
+  "cover": "cover.webp",
+  "tint": "#d9662e",
+  "category": "knowledge",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Library"
+  },
+  "widgets": [
+    {
+      "id": "recall",
+      "title": "From your Library",
+      "entry": "ui/widget.html",
+      "size": "wide"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Reads what you saved and connects the ideas"
+  },
+  "server": "server.mjs",
+  "setup": {
+    "entry": "ui/setup.html"
+  },
+  "settings": [
+    {
+      "key": "summaries",
+      "label": "Let my AI read what I save",
+      "type": "toggle",
+      "default": true,
+      "main": true
+    },
+    {
+      "key": "recall",
+      "label": "Bring back one idea a day",
+      "type": "toggle",
+      "default": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "save",
+      "title": "Save a link to the Library",
+      "icon": "book"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "ai:media",
+    "memory:read",
+    "memory:write",
+    "todos:read",
+    "todos:write",
+    "captures:read",
+    "notify",
+    "files",
+    "chat"
+  ],
+  "needs": [
+    "chat"
+  ]
+}

@@ -1,179 +1,111 @@
 "use client";
 
-import type { AgentName, ChatSession } from "@thirdeye/contract";
-import { type CSSProperties, useState } from "react";
-import useSWR, { useSWRConfig } from "swr";
-import { BackIcon, PlusIcon } from "@/components/icons";
-import { useToast } from "@/components/Toast";
-import { CoverArtwork } from "@/components/todos/TodoPic";
-import { Empty, Loading, LoadError, Spinner } from "@/components/ui";
-import { api, errorMessage } from "@/lib/api";
-import { artCover } from "@/lib/cover";
-import { KEYS, useNow, useSettings, useUrlSelection } from "@/lib/hooks";
-import { formatWhen } from "@/lib/time";
-import { Conversation } from "./Conversation";
-import { AGENT_NAMES, AGENTS, messagesKey } from "./shared";
-import { useChatStream } from "./useChatStream";
+import type { Today } from "@thirdeye/contract";
+import type { HeartbeatRun, Thumb as ThumbData } from "@thirdeye/contract/live";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import useSWR from "swr";
+import { ChatMark, ShortcutSheet, Workspace } from "@/components/chat/Workspace";
+import { Threads } from "@/components/chat/Threads";
+import { useChatList } from "@/components/chat/useChat";
+import { KeysIcon, ListIcon } from "@/components/icons";
+import { Sheet } from "@/components/Sheet";
+import { Thumb } from "@/components/Thumb";
+import { Page } from "@/components/ui";
+import { chatHref } from "@/lib/chat";
+import { KEYS, useSettings } from "@/lib/hooks";
 
-function Picker({ onPick, busy, onBack }: { onPick: (agent: AgentName) => void; busy: AgentName | null; onBack?: () => void }) {
+const MOBILE = "(max-width: 799px)";
+function watchMobile(listener: () => void) {
+  const query = window.matchMedia(MOBILE);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function Starter({ thumb, title, detail, onClick }: { thumb: ThumbData; title: string; detail: string; onClick: () => void }) {
   return (
-    <div className="m-auto w-full max-w-3xl p-5">
-      <h2 className="mb-5 text-center text-3xl font-medium">Who do you need?</h2>
-      <div className="grid gap-3 @lg:grid-cols-3">
-        {AGENTS.map((agent) => (
-          <button
-            key={agent.id}
-            type="button"
-            disabled={busy !== null}
-            onClick={() => onPick(agent.id)}
-            className="pic pic-lift flex min-h-36 w-full flex-col justify-end rounded-[1.75rem] p-5 text-left disabled:opacity-60 @lg:min-h-64"
-            style={{ "--a": artCover(agent.art).tint } as CSSProperties}
-          >
-            <CoverArtwork cover={artCover(agent.art)} />
-            <span>
-              <span className="block text-2xl font-medium">{agent.name}</span>
-              <span className="block text-sm text-white/90">{agent.hint}</span>
-            </span>
-            {busy === agent.id && <Spinner className="size-5" />}
-          </button>
-        ))}
-      </div>
-      {onBack && (
-        <button type="button" className="btn btn-quiet mt-3 w-full md:hidden" onClick={onBack}>
-          <BackIcon width={18} height={18} /> Back
-        </button>
-      )}
-    </div>
+    <button type="button" className="chat-starter" onClick={onClick}>
+      <span className="relative isolate size-11 shrink-0 overflow-hidden rounded-[0.875rem]">
+        <Thumb thumb={thumb} />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate text-sm text-muted">{detail}</span>
+      </span>
+    </button>
   );
 }
 
 export function ChatView() {
-  const sessions = useSWR<ChatSession[]>(KEYS.sessions);
-  const { mutate } = useSWRConfig();
-  const { selected, open, close } = useUrlSelection("s");
-  const { timezone } = useSettings();
-  const toast = useToast();
-  const now = useNow();
-  const [picking, setPicking] = useState(false);
-  const [creating, setCreating] = useState<AgentName | null>(null);
+  const params = useSearchParams();
+  const id = params.get("s");
+  const jump = params.get("m");
+  const { active, archived } = useChatList();
+  const settings = useSettings();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  const mobile = useSyncExternalStore(watchMobile, () => window.matchMedia(MOBILE).matches, () => false);
+  const today = useSWR<Today>(id ? null : KEYS.today);
+  const heartbeat = useSWR<HeartbeatRun[]>(id ? null : "/heartbeat/runs");
+  const owner = settings.data?.["owner.name"]?.trim();
+  const selected = [...(active.data?.sessions ?? []), ...(archived.data?.sessions ?? [])].find((session) => session.id === id);
+  const unfinished = active.data?.sessions.find((session) => session.running || session.waiting || session.unread);
+  const due = (today.data?.today.length ?? 0) + (today.data?.overdue.length ?? 0);
+  const lastCheck = heartbeat.data?.find((run) => run.status === "done" && run.summary);
+  const pinnedCollapsed = collapsed || mobile;
 
-  const stream = useChatStream({
-    onSettled: async (id) => {
-      try {
-        await mutate(messagesKey(id));
-        stream.settle(id);
-      } catch {
-        // Keep the streamed text on screen if reloading fails.
-      }
-      void sessions.mutate();
-    },
-    onReconnect: () => void mutate((key) => typeof key === "string" && key.startsWith("/chat/")),
-  });
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("thirdeye.chat.collapsed") === "yes"); } catch {}
+  }, []);
 
-  async function create(agent: AgentName) {
-    setCreating(agent);
-    try {
-      const { id } = await api<{ id: string }>("/chat/sessions", { method: "POST", body: { agent } });
-      await sessions.mutate(
-        (list) => [
-          { id, agent, title: "New chat", updated: new Date().toISOString() },
-          ...(list ?? []).filter((s) => s.id !== id),
-        ],
-        { revalidate: true },
-      );
-      open(id);
-      setPicking(false);
-    } catch (error) {
-      toast({ message: `Couldn't start a chat. ${errorMessage(error)}`, tone: "error" });
-    } finally {
-      setCreating(null);
+  function toggleSidebar() {
+    if (mobile) {
+      setDrawer(true);
+      return;
     }
+    const next = !collapsed;
+    setCollapsed(next);
+    try { localStorage.setItem("thirdeye.chat.collapsed", next ? "yes" : "no"); } catch {}
   }
 
-  async function remove(id: string) {
-    try {
-      await api(`/chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
-      stream.cancel(id);
-      await sessions.mutate((list) => list?.filter((s) => s.id !== id), { revalidate: true });
-      close();
-    } catch (error) {
-      toast({ message: `Not deleted. ${errorMessage(error)}`, tone: "error" });
-    }
+  function navigate(next: string | null, message?: string) {
+    const path = next ? chatHref(next, message) : "/chat";
+    if (path !== window.location.pathname + window.location.search) window.history.pushState(null, "", path);
+    setDrawer(false);
   }
 
-  const list = sessions.data;
-  const empty = list?.length === 0;
-  // On a phone only one of the two panes is on screen.
-  const showRight = !!selected || picking || empty;
+  const threads = (
+    <Threads list={active.data} archived={archived.data} problem={active.error} archiveProblem={archived.error}
+      onReload={() => void active.mutate()} onReloadArchive={() => void archived.mutate()}
+      selected={id} onSelect={navigate} onNew={() => navigate(null)} timezone={settings.timezone} />
+  );
 
   return (
-    <div className="mx-auto flex h-full max-w-[160rem] gap-4 px-3 pt-[max(4.5rem,env(safe-area-inset-top))] pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:px-5 md:pt-27 md:pb-5">
-      <div className={`${showRight ? "hidden md:flex" : "flex"} card w-full min-w-0 flex-col md:w-80 md:shrink-0`}>
-        <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-4">
-          <h1 className="text-2xl font-medium tracking-tight">Chat</h1>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              if (selected) close();
-              setPicking(true);
-            }}
-          >
-            <PlusIcon width={18} height={18} /> New chat
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {sessions.error && <LoadError message={errorMessage(sessions.error)} onRetry={() => void sessions.mutate()} />}
-          {!list && !sessions.error && <Loading />}
-          {empty && <Empty>No chats yet.</Empty>}
-          <ul className="space-y-1">
-            {list?.map((session) => (
-              <li key={session.id}>
-                <button
-                  type="button"
-                  aria-current={selected === session.id ? "true" : undefined}
-                  onClick={() => {
-                    setPicking(false);
-                    open(session.id);
-                  }}
-                  className={`min-h-16 w-full rounded-2xl px-3 py-2 text-left ${
-                    selected === session.id
-                      ? "bg-accent-soft"
-                      : "hover:bg-surface-2"
-                  }`}
-                >
-                  <span className="block truncate font-medium">{session.title || "Chat"}</span>
-                  <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">
-                    <span className="chip">{AGENT_NAMES[session.agent] ?? session.agent}</span>
-                    {stream.streams[session.id]?.pending ? <Spinner className="size-3" /> : formatWhen(session.updated, timezone, now)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+    <Page title="Chat" fill="full">
+      <div className="chat-layout" data-collapsed={pinnedCollapsed}>
+        {!pinnedCollapsed && <aside className="card chat-sidebar" aria-label="Chats">{threads}</aside>}
+        <div className="card chat-main">
+          <header className="chat-toolbar">
+            <button type="button" className="icon-btn" aria-label={pinnedCollapsed ? "Show chats" : "Hide chats"} title={pinnedCollapsed ? "Show chats" : "Hide chats"}
+              aria-expanded={!pinnedCollapsed || drawer} onClick={toggleSidebar}><ListIcon width={20} height={20} /></button>
+            {id && <span className="chat-current-title">{selected?.title || "Conversation"}</span>}
+            <button type="button" className="icon-btn chat-key-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" onClick={() => setShortcuts(true)}><KeysIcon width={20} height={20} /></button>
+          </header>
+          <Workspace id={id} origin="chat" onSelect={navigate} jump={jump} placeholder={id ? "Ask a follow-up…" : "Ask anything…"}
+            greeting={<><ChatMark /><h2>{owner ? "What’s up, " + owner.split(" ")[0] + "?" : "What’s up?"}</h2></>}
+            starters={(fill) => (
+              <div className="chat-starters" aria-label="Suggestions">
+                {due > 0 && <Starter thumb={{ kind: "art", name: "routine" }} title="Plan my day" detail={`${due} due or late`} onClick={() => fill("Plan my day from what is due or late. What first, and why?")} />}
+                {lastCheck && <Starter thumb={{ kind: "art", name: "idea" }} title="What did you find?" detail={lastCheck.summary} onClick={() => fill("What did your last look around find that needs me?")} />}
+                {unfinished && <Starter thumb={{ kind: "art", name: "chat" }} title={unfinished.waiting ? "Answer a question" : "Go on where we stopped"} detail={unfinished.title || "Chat"} onClick={() => navigate(unfinished.id)} />}
+                <Starter thumb={{ kind: "art", name: "launch" }} title="Make me a tool" detail="A page or helper of your own" onClick={() => fill("Make me a tool for 3rdEye that ")} />
+              </div>
+            )} />
         </div>
       </div>
-
-      <div className={`${showRight ? "flex" : "hidden md:flex"} card min-w-0 flex-1 flex-col overflow-hidden`}>
-        {selected ? (
-          <Conversation
-            key={selected}
-            id={selected}
-            session={list?.find((s) => s.id === selected)}
-            stream={stream.streams[selected]}
-            connected={stream.connected}
-            onBegin={() => stream.begin(selected)}
-            onFailed={() => stream.cancel(selected)}
-            onSent={() => void sessions.mutate()}
-            onBack={close}
-            onDelete={() => remove(selected)}
-          />
-        ) : (
-          <div className="@container flex min-h-0 flex-1 overflow-y-auto">
-            <Picker onPick={create} busy={creating} onBack={picking && !empty ? () => setPicking(false) : undefined} />
-          </div>
-        )}
-      </div>
-    </div>
+      {mobile && drawer && <Sheet label="Chats" onClose={() => setDrawer(false)}><div className="chat-mobile-threads">{threads}</div></Sheet>}
+      {shortcuts && <ShortcutSheet onClose={() => setShortcuts(false)} />}
+    </Page>
   );
 }

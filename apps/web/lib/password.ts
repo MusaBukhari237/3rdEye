@@ -16,6 +16,11 @@ export async function checkPassword(password: string): Promise<PasswordResult> {
   return (await bcrypt.compare(password, hash)) ? "ok" : "wrong";
 }
 
+/** False on a fresh desktop install: the first password is then set without an old one. */
+export async function passwordIsSet(): Promise<boolean> {
+  return !!(process.env.APP_PASSWORD_HASH || await storedHash());
+}
+
 async function storedHash(): Promise<string | undefined> {
   const file = process.env.THIRDEYE_PASSWORD_FILE;
   if (!file) return;

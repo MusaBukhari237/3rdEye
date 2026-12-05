@@ -132,7 +132,7 @@ export interface Placed {
 export function knowledgeOnly(graph: MemoryGraph): MemoryGraph {
   const keep = (path: string) => !/(^|\/)(README|AGENTS)\.md$|^90-system\//i.test(path);
   const nodes = graph.nodes.filter((n) => keep(n.path));
-  return nodes.length ? { nodes, edges: graph.edges.filter(([a, b]) => keep(a) && keep(b)) } : graph;
+  return { nodes, edges: graph.edges.filter(([a, b]) => keep(a) && keep(b)) };
 }
 
 /** One note in the middle, the ones it touches around it. */
@@ -221,3 +221,28 @@ export function layoutGraph(graph: MemoryGraph, width: number, height: number): 
     y: fit(p.y, minY, maxY, pad.top, height - pad.bottom),
   }));
 }
+
+export const isReadme = (path: string) => /(?:^|\/)README\.md$/i.test(path);
+export const parentPath = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+export const joinPath = (folder: string, name: string) => folder ? folder + "/" + name : name;
+
+export function validMemoryName(value: string) {
+  const name = value.trim();
+  return !!name && name.length <= 120 && !name.startsWith(".") && !name.endsWith(".")
+    && !/[\\/:*?"<>|#^\[\]\p{Cc}]/u.test(name)
+    && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name);
+}
+
+export function copyPath(node: MemoryNode, nodes: MemoryNode[]): string {
+  const used = new Set(nodes.map((item) => item.path.toLowerCase()));
+  const parent = parentPath(node.path);
+  const suffix = node.kind === "note" ? node.name.match(/\.md$/i)?.[0] ?? "" : "";
+  const stem = suffix ? node.name.slice(0, -suffix.length) : node.name;
+  let n = 1;
+  for (;;) {
+    const candidate = joinPath(parent, stem + " copy" + (n > 1 ? " " + n : "") + suffix);
+    if (!used.has(candidate.toLowerCase())) return candidate;
+    n++;
+  }
+}
+

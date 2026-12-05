@@ -4,16 +4,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global pnpm@10.33.2
 WORKDIR /repo
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
-COPY packages/contract/package.json packages/contract/package.json
+COPY . .
 RUN pnpm install --frozen-lockfile
-COPY apps/api apps/api
-COPY apps/web apps/web
-COPY apps/standalone apps/standalone
-COPY packages/contract packages/contract
-COPY vault vault
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN node apps/standalone/build.mjs
 
@@ -24,7 +16,7 @@ RUN apt-get update \
     && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]==${YTDLP_VERSION}" \
     && apt-get purge -y --auto-remove python3-pip \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /data && chown node:node /data
+    && mkdir -p /data /vault && chown node:node /data /vault
 COPY --from=build /repo/apps/standalone/dist /app
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321 DATA_DIR=/data NEXT_TELEMETRY_DISABLED=1

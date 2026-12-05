@@ -1,102 +1,76 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckIcon } from "@/components/icons";
 import { Segmented } from "@/components/ui";
-import { SCALE, setPrefs, usePrefs, WALLPAPERS } from "@/lib/prefs";
+import { errorMessage } from "@/lib/api";
+import { ownWallpaper, resolveTheme, SCALE, setOwnWallpaper, setPrefs, usePrefs, WALLPAPERS } from "@/lib/prefs";
+import { uploadFile } from "@/lib/upload";
 
 export function Appearance() {
   const prefs = usePrefs();
-  const [draft, setDraft] = useState<number | null>(null);
-  const scale = draft ?? prefs.scale;
-
-  // Applied on release: resizing under the pointer would move the slider away from it.
-  const commit = () => {
-    if (draft !== null) setPrefs({ scale: draft });
-    setDraft(null);
-  };
-
-  const row = (tone: "dark" | "light", label: string) => (
-    <fieldset>
-      <legend className="label">{label}</legend>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {WALLPAPERS.filter((w) => w.tone === tone).map((wall) => {
-          const on = prefs[tone] === wall.id;
-          return (
-            <button
-              key={wall.id}
-              type="button"
-              aria-pressed={on}
-              // Picking a wallpaper also shows it, unless the system decides the theme.
-              onClick={() => setPrefs({ [tone]: wall.id, ...(prefs.theme === "system" ? {} : { theme: tone }) })}
-              className={`overflow-hidden rounded-2xl border-2 text-left ${on ? "border-accent" : "border-transparent"}`}
-            >
-              <span className="relative block">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/wall/thumb/${wall.id}.webp`} alt="" className="aspect-video w-full object-cover" />
-                {on && (
-                  <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-lime text-black">
-                    <CheckIcon width={14} height={14} strokeWidth={3.2} />
-                  </span>
-                )}
-              </span>
-              <span className="block bg-surface-2 px-3 py-2 text-sm">{wall.name}</span>
-            </button>
-          );
-        })}
+  const [tone, setTone] = useState<"dark" | "light">("dark");
+  const [scale, setScale] = useState<number | null>(null);
+  const [wall, setWall] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState("");
+  const current = scale ?? prefs.scale;
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const resolved = resolveTheme(prefs.theme);
+      setTone(resolved);
+      setWall(ownWallpaper(resolved));
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [prefs]);
+  function commit() {
+    if (scale !== null) setPrefs({ scale });
+    setScale(null);
+  }
+  return <div className="space-y-5">
+    <Segmented label="Theme" value={prefs.theme} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} onChange={(theme) => setPrefs({ theme })} />
+    <div>
+      <label className="label flex justify-between" htmlFor="ui-size">App size <output>{current}%</output></label>
+      <div className="flex gap-3">
+        <input id="ui-size" type="range" min={SCALE.min} max={SCALE.max} step={SCALE.step} value={current} className="min-h-11 min-w-0 flex-1 accent-accent" onChange={(event) => setScale(Number(event.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+        <button type="button" className="btn" disabled={current === 100} onClick={() => { setScale(null); setPrefs({ scale: 100 }); }}>Reset</button>
       </div>
-    </fieldset>
-  );
-
-  return (
-    <div className="space-y-5">
-      <Segmented
-        label="Theme"
-        value={prefs.theme}
-        options={[
-          { value: "dark", label: "Dark" },
-          { value: "light", label: "Light" },
-          { value: "system", label: "Like my device" },
-        ]}
-        onChange={(theme) => setPrefs({ theme })}
-      />
-      {row("dark", "Background in dark")}
-      {row("light", "Background in light")}
-      <div>
-        <div className="flex items-center justify-between">
-          <label className="label" htmlFor="ui-size">
-            Size of everything
-          </label>
-          <output htmlFor="ui-size" className="num mb-1.5 font-medium">
-            {scale}%
-          </output>
-        </div>
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="text-sm">
-            A
-          </span>
-          <input
-            id="ui-size"
-            type="range"
-            min={SCALE.min}
-            max={SCALE.max}
-            step={SCALE.step}
-            value={scale}
-            onChange={(event) => setDraft(Number(event.target.value))}
-            onPointerUp={commit}
-            onKeyUp={commit}
-            onBlur={commit}
-            className="h-11 min-w-0 flex-1 accent-accent"
-          />
-          <span aria-hidden="true" className="text-2xl">
-            A
-          </span>
-          <button type="button" className="btn px-4" disabled={scale === 100} onClick={() => setPrefs({ scale: 100 })}>
-            Reset
-          </button>
-        </div>
-      </div>
-      <p className="text-sm text-muted">Saved on this device only, so your phone and PC can look different.</p>
     </div>
-  );
+    <fieldset className="space-y-2">
+      <legend className="label">Wallpaper</legend>
+      <div className="settings-wallpapers">
+        {WALLPAPERS.filter((item) => item.tone === tone).map((item) => <button key={item.id} type="button" className="tile settings-wall" aria-pressed={!wall && prefs[tone] === item.id} onClick={() => {
+          setOwnWallpaper(tone, "");
+          setPrefs({ [tone]: item.id });
+        }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={"/wall/thumb/" + item.id + ".webp"} alt="" />
+          <span>{item.name}{!wall && prefs[tone] === item.id && <CheckIcon width={16} height={16} />}</span>
+        </button>)}
+        {wall && <div className="tile settings-wall" aria-label="Uploaded wallpaper">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={"/api/proxy/files/" + wall} alt="" /><span>Your picture <CheckIcon width={16} height={16} /></span>
+        </div>}
+      </div>
+      <label className="btn cursor-pointer focus-within:outline-2">
+        {progress === null ? "Upload a picture" : "Uploading " + Math.round(progress * 100) + "%"}
+        <input type="file" className="sr-only" aria-label="Upload a wallpaper picture" accept="image/png,image/jpeg,image/webp,image/avif" disabled={progress !== null} onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setProgress(0);
+          setProblem("");
+          void uploadFile(file, { onProgress: setProgress }).then((saved) => {
+            setOwnWallpaper(tone, saved.id);
+            setWall(saved.id);
+          }).catch((cause: unknown) => setProblem(errorMessage(cause))).finally(() => setProgress(null));
+        }} />
+      </label>
+      {problem && <p className="text-danger" role="alert">{problem}</p>}
+    </fieldset>
+  </div>;
 }
+

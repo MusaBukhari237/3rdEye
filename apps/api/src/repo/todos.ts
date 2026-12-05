@@ -2,29 +2,31 @@ import type { Today, Todo, TodoInput, TodoStatus } from "@thirdeye/contract";
 import { ulid } from "ulid";
 import type { Db } from "../db/index.js";
 import { badRequest, notFound } from "../errors.js";
-import { todoLink } from "../library/covers.js";
+import { todoLink } from "../web/covers.js";
 import { localDayBounds, parseDateInput } from "../time.js";
-import { countNewCaptures } from "./captures.js";
 import { missedDay, onDay, repeatDay } from "./repeats.js";
 import { likePattern } from "./sql.js";
 
 export type TodoCreate = Omit<TodoInput, "priority"> & { priority?: number };
 export type TodoPatch = Partial<TodoCreate> & { status?: TodoStatus; reminded_at?: string | null };
 
-type TodoRow = Omit<Todo, "steps"> & { steps: string; link_cover: string; repeat_parent: string | null; revision: number };
+type TodoRow = Omit<Todo, "steps" | "thumb" | "origin"> & { steps: string; thumb: string | null; origin: string | null; link_cover: string; repeat_parent: string | null; revision: number };
 
-function asTodo({ steps, link_cover, repeat_parent: _parent, revision: _revision, ...row }: TodoRow): Todo {
-  return { ...row, cover: row.cover.startsWith("/files/") ? row.cover : link_cover || row.cover, steps: JSON.parse(steps) };
+const json = (value: unknown) => (value ? JSON.stringify(value) : null);
+const parse = (value: string | null) => (value ? JSON.parse(value) : null);
+
+function asTodo({ steps, thumb, origin, link_cover, repeat_parent: _parent, revision: _revision, ...row }: TodoRow): Todo {
+  return { ...row, cover: row.cover.startsWith("/files/") ? row.cover : link_cover || row.cover, steps: JSON.parse(steps), thumb: parse(thumb), origin: parse(origin) };
 }
 
 const save = (db: Db, row: TodoRow) => {
   db.prepare(
-    `INSERT INTO todos (id, title, gist, description, project, status, stage, cover, link_cover, steps, repeat,
+    `INSERT INTO todos (id, title, gist, description, project, status, stage, cover, link_cover, thumb, origin, steps, repeat,
       series_id, repeat_parent, revision, priority, due_at, remind_at, reminded_at, source, created_at, updated_at, done_at)
-    VALUES (@id, @title, @gist, @description, @project, @status, @stage, @cover, @link_cover, @steps, @repeat,
+    VALUES (@id, @title, @gist, @description, @project, @status, @stage, @cover, @link_cover, @thumb, @origin, @steps, @repeat,
       @series_id, @repeat_parent, @revision, @priority, @due_at, @remind_at, @reminded_at, @source, @created_at, @updated_at, @done_at)
     ON CONFLICT (id) DO UPDATE SET title=@title, gist=@gist, description=@description, project=@project, status=@status,
-      stage=@stage, cover=@cover, link_cover=@link_cover, steps=@steps, repeat=@repeat, series_id=@series_id,
+      stage=@stage, cover=@cover, link_cover=@link_cover, thumb=@thumb, origin=@origin, steps=@steps, repeat=@repeat, series_id=@series_id,
       repeat_parent=@repeat_parent, revision=@revision, priority=@priority, due_at=@due_at, remind_at=@remind_at,
       reminded_at=@reminded_at, source=@source, updated_at=@updated_at, done_at=@done_at`,
   ).run(row);
@@ -96,7 +98,7 @@ export function createTodo(db: Db, input: TodoCreate, timeZone: string, at = new
   const todo: TodoRow = {
     id: ulid(), title: input.title, gist: input.gist ?? "", description: input.description ?? "",
     project: input.project ?? "", status: "open", stage: input.stage ?? "todo", cover: input.cover ?? "",
-    link_cover: "", steps: JSON.stringify(input.steps ?? []), repeat,
+    link_cover: "", thumb: json(input.thumb), origin: json(input.origin), steps: JSON.stringify(input.steps ?? []), repeat,
     series_id: repeat ? ulid() : null, repeat_parent: null, revision: 0,
     priority: (input.priority ?? 0) as Todo["priority"],
     due_at: date("due_at", input.due_at, timeZone) ?? null,
@@ -120,6 +122,8 @@ export function updateTodo(db: Db, id: string, patch: TodoPatch, timeZone: strin
       next.link_cover = "";
     }
     if (current.link_cover && todoLink(next) !== todoLink(current)) next.link_cover = "";
+    if (patch.thumb !== undefined) next.thumb = json(patch.thumb);
+    if (patch.origin !== undefined) next.origin = json(patch.origin);
     if (patch.steps !== undefined) next.steps = JSON.stringify(patch.steps);
     if (patch.priority !== undefined) next.priority = patch.priority as Todo["priority"];
     if (patch.repeat !== undefined) {
@@ -207,7 +211,7 @@ export function getToday(db: Db, timeZone: string, now = new Date()): Today {
        ORDER BY remind_at LIMIT 20`,
     )
     .all(now.toISOString(), horizon.toISOString()) as TodoRow[]).map(asTodo);
-  return { overdue, today, upcoming_reminders: upcoming, new_captures: countNewCaptures(db) };
+  return { overdue, today, upcoming_reminders: upcoming, new_captures: db.prepare("SELECT count(*) FROM captures WHERE status IN ('new','waiting','failed')").pluck().get() as number };
 }
 
 /** Reminders the scheduler still has to send. */

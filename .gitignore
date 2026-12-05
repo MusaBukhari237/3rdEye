@@ -12,3 +12,4 @@ data/
 .obsidian/workspace*.json
 _draft/
 next-env.d.ts
+.dev/

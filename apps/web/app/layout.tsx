@@ -12,7 +12,13 @@ export const metadata: Metadata = {
   applicationName: "3rdEye",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "3rdEye", statusBarStyle: "black-translucent" },
-  icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/apple-touch-icon.png" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml", media: "(prefers-color-scheme: dark)" },
+      { url: "/icon-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

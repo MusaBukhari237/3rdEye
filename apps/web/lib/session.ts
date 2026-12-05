@@ -53,6 +53,7 @@ const PUBLIC_PATHS = new Set([
   "/sw.js",
   "/favicon.ico",
   "/icon.svg",
+  "/icon-light.svg",
   "/mark.svg",
   "/icon-192.png",
   "/icon-512.png",
@@ -61,6 +62,7 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 export function isPublicPath(pathname: string): boolean {
-  // Wallpapers and illustrations hold nothing private, and the login page shows one.
-  return PUBLIC_PATHS.has(pathname) || /^\/(wall|art)\/[\w/-]+\.webp$/.test(pathname);
+  // Wallpapers, illustrations and app logos hold nothing private. The login page and tools show them.
+  // Tool files and MCP check their own token.
+  return PUBLIC_PATHS.has(pathname) || pathname.startsWith("/t/") || pathname === "/mcp" || /^\/(wall|art|logos)\/[\w/-]+\.(webp|svg)$/.test(pathname);
 }

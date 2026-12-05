@@ -1,98 +1,86 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { ChatService } from "./chat/service.js";
-import type { Config } from "./config.js";
-import type { Db } from "./db/index.js";
-import { HeartbeatWorker } from "./heartbeat/worker.js";
-import { MemoryVault, NoteConflict } from "./memory/vault.js";
-import { v2Routes } from "./http/v2.js";
-import { mailRoutes } from "./http/mail.js";
-import type { TodoCovers } from "./library/covers.js";
-import { MAX_BASE64_LENGTH } from "./repo/files.js";
+import { desktopChatRoutes } from "./aichats/desktop.js";
+import type { AppContext, Module } from "./context.js";
+import { Files, MAX_UPLOAD_BYTES } from "./core/files.js";
+import { Skills } from "./core/skills.js";
 import { HttpError } from "./errors.js";
-import { chatRoutes, providerRoutes } from "./http/agents.js";
 import { dataRoutes } from "./http/data.js";
+import { eventRoutes } from "./http/events.js";
+import { memoryRoutes } from "./http/memory.js";
 import { bearerAuth } from "./http/util.js";
-import type { Logger } from "./log.js";
-import { MailService } from "./mail/service.js";
-import { handleMcpRequest } from "./mcp/server.js";
-import { OpencodeError, type OpencodeApi } from "./opencode/api.js";
-import type { EventHub } from "./opencode/events.js";
-import type { ProviderService } from "./opencode/providers.js";
-import { SecretStore } from "./secrets.js";
+import { Live } from "./live.js";
+import { NoteConflict } from "./memory/vault.js";
+import { createAppsModule } from "./modules/apps.js";
+import { createAgentsModule } from "./modules/agents.js";
+import { createCapturesModule } from "./modules/captures.js";
+import { createChatModule } from "./modules/chat.js";
+import { createConnectModule } from "./modules/connect.js";
+import { createHeartbeatModule } from "./modules/heartbeat.js";
+import { createImporterModule } from "./modules/importer.js";
+import { createMemoryModule } from "./modules/memory.js";
+import { createNoticesModule } from "./modules/notices.js";
+import { createToolsModule } from "./modules/tools.js";
+import { createYoursModule } from "./modules/yours.js";
+import { TodoThumbs } from "./thumbs/queue.js";
 
 const BODY_LIMIT = 2 * 1024 * 1024;
-/** Chat messages carry attachments as data: URLs. */
-const CHAT_BODY_LIMIT = 30 * 1024 * 1024;
 
-export interface AppDeps {
-  config: Config;
-  db: Db;
-  api: OpencodeApi;
-  events: EventHub;
-  chat: ChatService;
-  providers: ProviderService;
-  onLibraryQueued: () => void;
-  onCaptureCreated?: () => void;
-  logger: Logger;
-  heartbeatMs?: number;
-  heartbeat?: HeartbeatWorker;
-  vault?: MemoryVault;
-  covers?: TodoCovers;
-  mail?: MailService;
+/** Everything a module may use. Services are put in place as their modules are created. */
+export function createContext(base: Pick<AppContext, "config" | "db" | "vault" | "secrets" | "logger">): AppContext {
+  return {
+    ...base, live: new Live(), files: new Files(base.db, base.config.dataDir), skills: new Skills(base.config.mcpToken),
+  } as unknown as AppContext;
 }
 
-export function createApp(deps: AppDeps): Hono {
+/** In this order: a module may use the services of the ones before it when it is created, and all of them once started. */
+export function createModules(ctx: AppContext): Module[] {
+  const thumbs = new TodoThumbs(ctx);
+  const onTodoSaved = thumbs.schedule.bind(thumbs);
+  const modules = [
+    createNoticesModule, createAppsModule, createAgentsModule, createChatModule,
+    (ctx: AppContext) => createHeartbeatModule(ctx, onTodoSaved), createCapturesModule,
+    createToolsModule, createImporterModule, createConnectModule, createYoursModule,
+  ].map((create) => create(ctx));
+  return [createMemoryModule(ctx, { onTodoSaved }), ...modules, thumbs.module(), { routes: dataRoutes({ ...ctx, onTodoSaved }) }];
+}
+
+export function createApp(ctx: AppContext, modules: Module[], options: { pingMs?: number } = {}): Hono {
   const app = new Hono();
-  const vault = deps.vault ?? new MemoryVault(deps.config.vaultDir, deps.config.dataDir);
-  const mail = deps.mail ?? new MailService(deps.db, new SecretStore(deps.config.dataDir, deps.config.secretsKey));
-  const heartbeat = deps.heartbeat ?? new HeartbeatWorker({ ...deps, vault, mail });
-  const onTodoSaved = deps.covers?.schedule.bind(deps.covers);
+  const skills = ctx.skills as Skills;
+  for (const module of modules) if (module.skills) skills.add(module.skills);
 
-  const limit = (maxSize: number) =>
-    bodyLimit({ maxSize, onError: (c) => c.json({ error: "The request is too large" }, 413) });
+  const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: "The request is too large" }, 413) });
   const normalLimit = limit(BODY_LIMIT);
-  const filesLimit = limit(MAX_BASE64_LENGTH + 1024);
-  const chatLimit = limit(CHAT_BODY_LIMIT);
+  const uploadLimit = limit(MAX_UPLOAD_BYTES + 64 * 1024);
+  const authenticate = bearerAuth(ctx.config.apiToken);
 
-  // Open: used by the container healthcheck.
-  app.get("/health", async (c) => c.json({ ok: true, opencode: await deps.api.health() }));
+  app.get("/health", (c) => c.json({ ok: true }));
+  // Agents and other AI apps use their own tokens here; the app's API token is not accepted.
+  app.all("/mcp", normalLimit, (c) => skills.handle(c.req.raw));
 
-  // Agents use their own token here; the app's API token is not accepted.
-  app.use("/mcp", bearerAuth(deps.config.mcpToken), normalLimit);
-  app.all("/mcp", (c) => handleMcpRequest(deps.db, c.req.raw, { vault, mail, onTodoSaved, onLibraryQueued: deps.onLibraryQueued }));
-
-  const authenticate = bearerAuth(deps.config.apiToken);
   app.use("*", async (c, next) => {
-    // /mcp has its own token (handled above); everything else needs the API token.
-    if (c.req.path === "/mcp" || c.req.path === "/health") return next();
+    // Tool files carry a signed address instead (see docs/TOOLS.md).
+    if (c.req.path === "/mcp" || c.req.path === "/health" || (c.req.method === "GET" && c.req.path === "/apps/return") || c.req.path.startsWith("/t/")) return next();
     return authenticate(c, next);
   });
-  app.use("*", async (c, next) => {
+  app.use("*", (c, next) => {
     if (c.req.path === "/mcp") return next();
-    const isChatSend = c.req.method === "POST" && /^\/chat\/sessions\/[^/]+\/messages$/.test(c.req.path);
-    if (c.req.method === "POST" && c.req.path === "/files") return filesLimit(c, next);
-    return (isChatSend ? chatLimit : normalLimit)(c, next);
+    return (c.req.method === "POST" && c.req.path === "/files" ? uploadLimit : normalLimit)(c, next);
   });
 
-  app.route("/", dataRoutes({ ...deps, onTodoSaved }));
-  app.route("/", v2Routes({ db: deps.db, vault, heartbeat }));
-  app.route("/", mailRoutes(mail));
-  app.route("/", providerRoutes(deps.providers));
-  app.route("/", chatRoutes(deps));
+  app.route("/", eventRoutes(ctx.live, options.pingMs));
+  app.route("/", memoryRoutes(ctx));
+  app.route("/", (ctx.files as Files).routes());
+  app.route("/", desktopChatRoutes(ctx));
+  for (const module of modules) if (module.routes) app.route("/", module.routes);
 
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((error, c) => {
     if (error instanceof NoteConflict) return c.json({ error: error.message, current: error.current }, 409);
     if (error instanceof HttpError) return c.json({ error: error.message }, error.status);
-    if (error instanceof OpencodeError) {
-      deps.logger.warn(`${c.req.method} ${c.req.path}: OpenCode ${error.status}: ${error.message}`);
-      const status = error.status === 404 ? 404 : 502;
-      return c.json({ error: `OpenCode: ${error.message}` }, status);
-    }
-    deps.logger.error(`${c.req.method} ${c.req.path} failed`, error);
+    ctx.logger.error(`${c.req.method} ${c.req.path} failed`, error);
     return c.json({ error: "Internal server error" }, 500);
   });
-
   return app;
 }

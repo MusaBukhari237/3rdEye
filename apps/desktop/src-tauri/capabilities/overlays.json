@@ -1,0 +1,22 @@
+[
+  {
+    "identifier": "desktop-recorder",
+    "windows": ["recorder"],
+    "permissions": ["allow-overlay-state", "allow-recording-start", "allow-recording-chunk", "allow-recording-finish", "allow-recorder-default", "allow-recorder-error"]
+  },
+  {
+    "identifier": "desktop-screenshot",
+    "windows": ["screenshot"],
+    "permissions": ["allow-overlay-state", "allow-screenshot-preview", "allow-screenshot-finish"]
+  },
+  {
+    "identifier": "desktop-clipboard",
+    "windows": ["clipboard"],
+    "permissions": ["allow-clipboard-send"]
+  },
+  {
+    "identifier": "desktop-quick",
+    "windows": ["quick"],
+    "permissions": ["allow-desktop-capture", "allow-dismiss-quick"]
+  }
+]

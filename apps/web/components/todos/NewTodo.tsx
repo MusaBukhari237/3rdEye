@@ -1,7 +1,8 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { artCover, guessArt } from "@/lib/cover";
+import { guessArt } from "@/lib/cover";
+import { Thumb } from "@/components/Thumb";
 import { useNow, useSettings, useTodoActions } from "@/lib/hooks";
 import { addDays, atTime, dayKey, END_OF_DAY } from "@/lib/time";
 import { Sheet } from "../Sheet";
@@ -41,8 +42,9 @@ export function NewTodo({ project, onClose }: { project: string; onClose: (openI
     <Sheet label="New to-do" onClose={() => onClose()} width="34rem">
       <form onSubmit={save} className="space-y-4">
         <div className="flex gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img key={art} src={artCover(art).src} alt="" className="size-28 shrink-0 animate-[pop_0.3s_var(--ease)] rounded-3xl object-cover" />
+          <span key={art} className="relative isolate size-28 shrink-0 animate-[pop_0.3s_var(--ease)] overflow-hidden rounded-3xl">
+            <Thumb thumb={{ kind: "art", name: art }} />
+          </span>
           <div className="min-w-0 flex-1 space-y-2">
             <input
               className="field text-lg! font-medium"

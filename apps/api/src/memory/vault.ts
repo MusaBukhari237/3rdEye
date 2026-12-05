@@ -1,17 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync, constants, cpSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync,
-  unlinkSync, writeFileSync,
+  rmdirSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import type { Activity, MemoryGraph, MemoryLink, MemoryNode, MemoryNote } from "@thirdeye/contract";
 import { badRequest, HttpError, notFound } from "../errors.js";
 import { VaultHistory, type NoteMove } from "./history.js";
-import { linkResolver, rewriteLinks, wikiLinks } from "./links.js";
+import { linkResolver, noteLinks, rewriteLinks } from "./links.js";
 
 type Actor = Activity["actor"];
 type Snapshot = Record<string, string | null>;
-export type NoteChanges = { before: Snapshot; after: Snapshot };
+type Folders = Record<string, boolean>;
+export type NoteChanges = { before: Snapshot; after: Snapshot; folders?: { before: Folders; after: Folders } };
 const HIDDEN = new Set([".git", ".obsidian", ".opencode", ".trash", ".stignore", ".stfolder", ".stversions"]);
 const MAX_NOTE = 1024 * 1024;
 const markdown = (name: string) => /\.md$/i.test(name);
@@ -31,7 +32,7 @@ function validComponent(part: string): boolean {
   return Boolean(part) && part !== "." && part !== ".." && !HIDDEN.has(part.toLowerCase())
     && !/\.sync-conflict-|^\.(?:[^/]+-write-|syncthing\.)/i.test(part)
     && !/[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(part)
-    && !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part);
+    && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(part);
 }
 
 function titleOf(name: string, content: string): string {
@@ -54,7 +55,8 @@ export class MemoryVault {
     if (readdirSync(directory).length) return false;
     const source = realpathSync(seedDir);
     if (within(source, directory) || within(directory, source)) throw new Error("The vault seed must be outside the vault");
-    cpSync(source, directory, { recursive: true, force: false, filter: (file) => !lstatSync(file).isSymbolicLink() });
+    cpSync(source, directory, { recursive: true, force: false,
+      filter: (file) => (file === source || validComponent(path.basename(file))) && !lstatSync(file).isSymbolicLink() });
     return true;
   }
 
@@ -82,11 +84,12 @@ export class MemoryVault {
     return this.history;
   }
 
-  private locate(name: string, create = false, trash = false): string {
+  private locate(name: string, create = false, trash = false, kind: "note" | "file" | "folder" | "entry" = "note"): string {
     const parts = name.split("/");
     if (trash && parts[0] === ".trash") parts.shift();
-    if (name.length > 1000 || !parts.every(validComponent) || !markdown(parts.at(-1) ?? "")) {
-      throw badRequest("Use a vault-relative Markdown path with '/' separators");
+    if (name.length > 1000 || !parts.every((part) => validComponent(part) && Buffer.byteLength(part) <= 255)
+      || (kind === "note" && !markdown(parts.at(-1) ?? ""))) {
+      throw badRequest(kind === "note" ? "Use a vault-relative Markdown path with '/' separators" : "Use a path inside the vault with '/' separators");
     }
     const final = parts.pop()!;
     if (trash) parts.unshift(".trash");
@@ -99,15 +102,18 @@ export class MemoryVault {
     }
     const full = path.join(dir, final);
     const stats = exists(full);
-    if (stats && (stats.isSymbolicLink() || !stats.isFile())) throw badRequest("Unsafe vault file");
+    if (stats && (stats.isSymbolicLink() || (kind === "folder" ? !stats.isDirectory() :
+      kind === "entry" ? !stats.isDirectory() && !stats.isFile() : !stats.isFile()))) {
+      throw badRequest(kind === "folder" ? "Unsafe vault folder" : "Unsafe vault file");
+    }
     if (stats && path.relative(this.directory, realpathSync(full)).split(path.sep).join("/") !== name) {
       throw badRequest("Use the exact path shown in the vault");
     }
     return full;
   }
 
-  private contents(name: string): { data: Buffer; updated: string } | undefined {
-    const full = this.locate(name);
+  private contents(name: string, kind: "note" | "file" = "note"): { data: Buffer; updated: string } | undefined {
+    const full = this.locate(name, false, false, kind);
     if (!exists(full)) return undefined;
     let fd: number;
     try {
@@ -160,8 +166,8 @@ export class MemoryVault {
     return this.contents(name)?.data.toString("utf8");
   }
 
-  syncExternal(): void {
-    this.git.commit(new Map([...this.notes()].map(([name, note]) => [name, note.data])), "external", "Sync vault edits", { scan: true });
+  syncExternal(): boolean {
+    return this.git.commit(new Map([...this.notes()].map(([name, note]) => [name, note.data])), "external", "Sync vault edits", { scan: true });
   }
 
   private links() {
@@ -171,11 +177,9 @@ export class MemoryVault {
     for (const [from, { data }] of notes) {
       const text = data.toString("utf8");
       const seen = new Set<string>();
-      for (const match of text.matchAll(wikiLinks())) {
-        const to = resolve(from, match[1]!);
-        if (!to || seen.has(to)) continue;
+      for (const { to, offset } of noteLinks(text, from, resolve)) {
+        if (seen.has(to)) continue;
         seen.add(to);
-        const offset = match.index!;
         links.push({ from, to, excerpt: text.slice(Math.max(0, offset - 70), offset + 100).trim() });
       }
     }
@@ -218,17 +222,20 @@ export class MemoryVault {
       for (const name of new Set([from, to])) counts.set(name, (counts.get(name) ?? 0) + 1);
     }
     return {
-      nodes: [...notes].map(([name, { data }]) => ({ path: name, title: titleOf(name, data.toString()), links: counts.get(name) ?? 0 })),
+      nodes: [...notes].map(([name, { data, updated }]) => ({
+        path: name, title: titleOf(name, data.toString()), links: counts.get(name) ?? 0,
+        folder: name.includes("/") ? path.posix.dirname(name) : "", updated,
+      })),
       edges: links.map(({ from, to }) => [from, to]),
     };
   }
 
   private atomic(name: string, data: Buffer, trash = false, expected?: string | null): void {
-    const full = this.locate(name, true, trash);
+    const full = this.locate(name, true, trash, "file");
     const temp = path.join(path.dirname(full), `.thirdeye-write-${randomUUID()}`);
     try {
       writeFileSync(temp, data, { flag: "wx", mode: exists(full)?.mode ?? 0o664 });
-      this.locate(name, false, trash);
+      this.locate(name, false, trash, "file");
       if (expected !== undefined) this.verify({ [name]: expected }, "The note changed while it was being saved");
       renameSync(temp, full);
     } finally {
@@ -237,7 +244,7 @@ export class MemoryVault {
   }
 
   private snapshot(name: string): string | null {
-    return this.contents(name)?.data.toString("base64") ?? null;
+    return this.contents(name, "file")?.data.toString("base64") ?? null;
   }
 
   private verify(expected: Snapshot, message: string): void {
@@ -247,17 +254,30 @@ export class MemoryVault {
   }
 
   private apply(changes: NoteChanges, actor: Actor, message: string, move?: NoteMove): void {
-    const { before, after } = changes;
+    const { before, after, folders } = changes;
     this.verify(before, "Vault edits happened while this change was being prepared");
+    for (const [name, expected] of Object.entries(folders?.before ?? {})) {
+      if (!!exists(this.locate(name, false, false, "folder")) !== expected) {
+        throw new HttpError(409, "A folder changed while this change was being prepared");
+      }
+    }
     const applied: string[] = [];
+    const made: string[] = [];
+    const removed: string[] = [];
     const put = (name: string, value: string | null, expected: string | null) => {
       if (value !== null) this.atomic(name, Buffer.from(value, "base64"), false, expected);
       else {
-        const full = this.locate(name);
+        const full = this.locate(name, false, false, "file");
         if (exists(full)) unlinkSync(full);
       }
     };
     try {
+      for (const name of Object.keys(folders?.after ?? {}).sort()) {
+        if (folders!.after[name] && !folders!.before[name]) {
+          mkdirSync(this.locate(name, false, false, "folder"), { mode: 0o775 });
+          made.push(name);
+        }
+      }
       // Write replacements first so a partial move never deletes the only working copy.
       const entries = Object.entries(after).sort((a, b) => Number(a[1] === null) - Number(b[1] === null));
       for (const [name, value] of entries) {
@@ -266,12 +286,26 @@ export class MemoryVault {
         put(name, value, before[name] ?? null);
         applied.push(name);
       }
-      this.git.commit(new Map(applied.map((name) => [name, after[name] === null ? null : Buffer.from(after[name]!, "base64")])),
+      for (const name of Object.keys(folders?.after ?? {}).sort().reverse()) {
+        if (folders!.before[name] && !folders!.after[name]) {
+          try { rmdirSync(this.locate(name, false, false, "folder")); }
+          catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOTEMPTY") throw new HttpError(409, "A folder has new items");
+            throw error;
+          }
+          removed.push(name);
+        }
+      }
+      this.git.commit(new Map(applied.filter(markdown).map((name) => [name, after[name] === null ? null : Buffer.from(after[name]!, "base64")])),
         actor, message, { move });
     } catch (error) {
       // Avoid clobbering an edit made directly in the folder while we were rolling back.
+      for (const name of removed.reverse()) mkdirSync(this.locate(name, false, false, "folder"), { recursive: true });
       for (const name of applied.reverse()) {
         if (this.snapshot(name) === after[name]) put(name, before[name] ?? null, after[name] ?? null);
+      }
+      for (const name of made.reverse()) {
+        try { rmdirSync(this.locate(name, false, false, "folder")); } catch { /* Keep any new edits. */ }
       }
       throw error;
     }
@@ -300,37 +334,127 @@ export class MemoryVault {
     return this.write(name, existing + separator + text, current ? digest(current.data) : null, actor);
   }
 
-  trash(name: string): void {
+  trash(name: string, actor: Actor = "me"): NoteChanges {
+    this.locate(name);
     this.syncExternal();
     const data = this.snapshot(name);
     if (data === null) throw notFound("Note");
     const archived = `.trash/${randomUUID()}/${name}`;
     this.atomic(archived, Buffer.from(data, "base64"), true);
-    this.apply({ before: { [name]: data }, after: { [name]: null } }, "me", `Trash ${name}`);
+    const changes = { before: { [name]: data }, after: { [name]: null } };
+    this.apply(changes, actor, `Trash ${name}`);
+    return changes;
   }
 
   move(from: string, to: string): MemoryNote {
     this.locate(from);
-    this.locate(to);
-    if (from === to) return this.read(from);
-    if (this.snapshot(to) !== null) throw new HttpError(409, "A note already exists at the new path");
+    return this.relocate(from, to).note!;
+  }
+
+  private missingParents(name: string) {
+    const parts = name.split("/").slice(0, -1);
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"))
+      .filter((dir) => !exists(this.locate(dir, false, false, "folder")));
+  }
+
+  private folderContents(name: string) {
+    const root = this.locate(name, false, false, "folder");
+    if (!exists(root)) throw notFound("Folder");
+    const folders = [name];
+    const files = new Map<string, string>();
+    let bytes = 0;
+    const visit = (dir: string) => {
+      const current = this.locate(dir, false, false, "folder");
+      for (const child of readdirSync(current)) {
+        const ref = dir + "/" + child;
+        const file = this.locate(ref, false, false, "entry");
+        const stats = exists(file);
+        if (!stats) throw new HttpError(409, "A folder changed while it was being read");
+        if (folders.length + files.size >= 5_000) throw new HttpError(413, "This folder has too many items. Work with its smaller folders.");
+        if (stats.isDirectory()) {
+          folders.push(ref);
+          visit(ref);
+        } else {
+          if ((bytes += stats.size) > 24 * 1024 * 1024) throw new HttpError(413, "This folder is too large. Work with its smaller folders.");
+          const data = this.snapshot(ref);
+          if (data === null) throw new HttpError(409, "A file changed while its folder was being read");
+          files.set(ref, data);
+        }
+      }
+    };
+    visit(name);
+    return { folders, files };
+  }
+
+  createFolder(name: string, actor: Actor = "me") {
+    if (exists(this.locate(name, false, false, "folder"))) throw new HttpError(409, "A folder already exists at this path");
+    const paths = [...this.missingParents(name), name];
+    const changes = {
+      before: {}, after: {}, folders: {
+        before: Object.fromEntries(paths.map((dir) => [dir, false])),
+        after: Object.fromEntries(paths.map((dir) => [dir, true])),
+      },
+    };
+    this.apply(changes, actor, `Create folder ${name}`);
+    return { folder: { path: name }, changes };
+  }
+
+  deleteFolder(name: string, actor: Actor = "me"): NoteChanges {
+    const { folders, files } = this.folderContents(name);
+    this.syncExternal();
+    const changes = {
+      before: Object.fromEntries(files), after: Object.fromEntries([...files.keys()].map((file) => [file, null])),
+      folders: {
+        before: Object.fromEntries(folders.map((dir) => [dir, true])),
+        after: Object.fromEntries(folders.map((dir) => [dir, false])),
+      },
+    };
+    this.apply(changes, actor, `Delete folder ${name}`);
+    return changes;
+  }
+
+  relocate(from: string, to: string, copy = false, actor: Actor = "me") {
+    const source = exists(this.locate(from, false, false, "entry"));
+    if (!source) throw notFound("Note or folder");
+    const folder = source.isDirectory();
+    if (!folder) { this.locate(from); this.locate(to); }
+    if (from === to && !copy) {
+      const changes: NoteChanges = { before: {}, after: {} };
+      return folder ? { folder: { path: to }, changes } : { note: this.read(to), changes };
+    }
+    if (folder && to.startsWith(from + "/")) throw badRequest("Choose a path outside the folder itself");
+    if (exists(this.locate(to, false, false, "entry"))) throw new HttpError(409, "The new path is already in use");
+    const contents = folder ? this.folderContents(from) : { folders: [], files: new Map([[from, this.snapshot(from)!]]) };
     this.syncExternal();
     const notes = this.notes();
-    if (!notes.has(from)) throw notFound("Note");
     const resolve = linkResolver(notes.keys());
-    const before: Snapshot = { [to]: null, [from]: notes.get(from)!.data.toString("base64") };
-    const after: Snapshot = { [from]: null };
-    for (const [name, { data }] of notes) {
-      const content = data.toString("utf8");
-      const dest = name === from ? to : name;
-      const rewritten = rewriteLinks(content, name, dest, from, to, resolve);
-      if (rewritten !== content || dest === to) {
-        before[name] = data.toString("base64");
-        after[dest] = rewritten !== content ? Buffer.from(rewritten).toString("base64") : data.toString("base64");
-      }
+    const target = (name: string) => to + name.slice(from.length);
+    const moved = new Map([...contents.files.keys()].map((name) => [name, target(name)]));
+    const before = new Map<string, string | null>();
+    const after = new Map<string, string | null>();
+    for (const [name, data] of contents.files) {
+      if (!copy) { before.set(name, data); after.set(name, null); }
+      before.set(target(name), null);
+      after.set(target(name), data);
     }
-    this.apply({ before, after }, "me", `Move ${from} to ${to}`, { from, to });
-    return this.read(to);
+    for (const [name, { data }] of notes) {
+      if (copy && !moved.has(name)) continue;
+      const dest = moved.get(name) ?? name;
+      const text = data.toString("utf8");
+      if (!Buffer.from(text).equals(data)) continue;
+      const rewritten = rewriteLinks(text, name, dest, moved, resolve);
+      if (rewritten === text) continue;
+      if (dest === name) before.set(name, data.toString("base64"));
+      after.set(dest, Buffer.from(rewritten).toString("base64"));
+    }
+    const newDirs = [...this.missingParents(to), ...contents.folders.map(target)];
+    const oldDirs = copy ? [] : contents.folders;
+    const changes = { before: Object.fromEntries(before), after: Object.fromEntries(after), folders: {
+      before: Object.fromEntries([...newDirs.map((dir) => [dir, false]), ...oldDirs.map((dir) => [dir, true])]),
+      after: Object.fromEntries([...newDirs.map((dir) => [dir, true]), ...oldDirs.map((dir) => [dir, false])]),
+    } };
+    this.apply(changes, actor, `${copy ? "Copy" : "Move"} ${from} to ${to}`, copy ? undefined : { from, to });
+    return folder ? { folder: { path: to }, changes } : { note: this.read(to), changes };
   }
 
   historyFor(name: string) {
@@ -345,9 +469,10 @@ export class MemoryVault {
     return this.write(name, this.git.read(name, id).toString("utf8")).note;
   }
 
-  undo({ before, after }: NoteChanges): void {
+  undo({ before, after, folders }: NoteChanges): void {
     this.syncExternal();
     this.verify(after, "This note has changed since the agent acted");
-    this.apply({ before: after, after: before }, "me", "Undo agent vault edit");
+    this.apply({ before: after, after: before, ...(folders ? { folders: { before: folders.after, after: folders.before } } : {}) },
+      "me", "Undo vault edit");
   }
 }

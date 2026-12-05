@@ -1,0 +1,98 @@
+{
+  "id": "mail",
+  "name": "Mail",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "Your inbox in ten seconds.",
+  "about": "Your mailboxes, read for you and told back in plain words.\n\n**Glance** shows who is waiting and what can wait. **Brief** gives every group a line or two. **Detail** has the parts that matter, with the mail itself one tap away.\n\n- Several mailboxes in one place, from Gmail, iCloud, Yahoo, Fastmail or your own domain\n- Sign-in codes, bills and dates are picked out\n- It knows which to-dos you already have for a mail\n- Ask about anything you see, or pick a few mails and talk about those\n\nIt reads, and marks as read when you say so. It never sends, moves or deletes anything.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "mail",
+  "cover": "cover.webp",
+  "tint": "#0a6be0",
+  "category": "inbox",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Mail"
+  },
+  "widgets": [
+    {
+      "id": "brief",
+      "title": "Mail",
+      "entry": "ui/widget.html",
+      "size": "wide"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Reads new mail and tells you what needs you"
+  },
+  "server": "server.mjs",
+  "setup": {
+    "entry": "ui/setup.html"
+  },
+  "settings": [
+    {
+      "key": "since",
+      "label": "Look back",
+      "help": "For the first brief, and when you were away.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "1",
+          "label": "One day"
+        },
+        {
+          "value": "3",
+          "label": "Three days"
+        },
+        {
+          "value": "7",
+          "label": "One week"
+        }
+      ],
+      "default": "3"
+    },
+    {
+      "key": "mark",
+      "label": "Mark as read when I open a mail",
+      "type": "toggle",
+      "default": false
+    },
+    {
+      "key": "todos",
+      "label": "Make to-dos from mail that needs me",
+      "help": "Only when there isn't one yet.",
+      "type": "toggle",
+      "default": true,
+      "main": true
+    },
+    {
+      "key": "pictures",
+      "label": "Always show pictures in mail",
+      "help": "Senders can see that you opened it.",
+      "type": "toggle",
+      "default": false
+    }
+  ],
+  "commands": [
+    {
+      "id": "refresh",
+      "title": "Check my mail",
+      "icon": "mail"
+    }
+  ],
+  "permissions": [
+    "network",
+    "ai",
+    "todos:read",
+    "todos:write",
+    "memory:read",
+    "notify",
+    "chat",
+    "apps"
+  ],
+  "needs": [
+    "chat"
+  ]
+}

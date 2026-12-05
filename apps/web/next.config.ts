@@ -12,6 +12,8 @@ const config: NextConfig = {
     typescript: { tsconfigPath: ".next/standalone-tsconfig.json" },
   }),
   eslint: { ignoreDuringBuilds: true },
+  // Several dev servers can run side by side (scripts/dev.mjs).
+  ...(process.env.NEXT_DIST_DIR && { distDir: process.env.NEXT_DIST_DIR }),
   poweredByHeader: false,
   async headers() {
     return [
@@ -19,10 +21,11 @@ const config: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
+      // Tool pages live in a frame inside the app; nothing else may be framed.
+      { source: "/((?!t/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
       {
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],

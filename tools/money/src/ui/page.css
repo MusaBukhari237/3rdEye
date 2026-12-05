@@ -1,0 +1,54 @@
+.bill-top { display: grid; gap: 1rem; }
+@media (min-width: 64rem) { .bill-top { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .bill-top > .te-hero { min-height: 0; } }
+.bill-top h2 { font-size: clamp(3rem, 2rem + 4vw, 5.5rem); letter-spacing: -0.05em; }
+.bill-top h2 small { font-size: 0.32em; font-weight: 400; letter-spacing: -0.01em; opacity: 0.85; }
+.bill-add { min-height: 3rem; }
+.bill-charts { grid-auto-rows: 1fr; align-content: stretch; }
+.bill-split, .bill-months { padding: 1.25rem 1.4rem; }
+.bill-split h3, .bill-months h3 { font-size: 1.1rem; font-weight: 500; }
+.bill-bar { display: flex; height: 1.1rem; gap: 3px; margin-block: 0.9rem; }
+.bill-bar > i { min-width: 5px; border-radius: 4px; transition: opacity 0.2s; }
+.bill-bar > i:first-child { border-radius: 999px 4px 4px 999px; }
+.bill-bar > i:last-child { border-radius: 4px 999px 999px 4px; }
+.bill-bar > [data-off="true"] { opacity: 0.2; }
+.bill-split ul { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0 -0.5rem; padding: 0; list-style: none; }
+.bill-split li > button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding-inline: 0.75rem; border: 0; border-radius: 999px; background: none; font-size: 0.9375rem; }
+.bill-split li > button:hover, .bill-split li > [aria-pressed="true"] { background: var(--surface-2); }
+.bill-split li i { width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.bill-split li b { font-weight: 600; }
+.bill-months { display: flex; flex-direction: column; }
+.bill-months > div { display: flex; flex: 1; min-height: 9rem; align-items: stretch; gap: 0.6rem; margin-top: 0.75rem; }
+.bill-months figure { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0.35rem; margin: 0; }
+.bill-months figure > i { width: min(100%, 3.5rem); height: calc((100% - 3.25rem) * var(--p)); min-height: 4px; border-radius: 0.8rem; background: color-mix(in srgb, var(--accent) 34%, transparent); transform-origin: bottom; animation: bill-grow 0.7s var(--ease) backwards; animation-delay: calc(var(--i) * 50ms + 0.2s); }
+.bill-months [data-now="true"] > i { background: linear-gradient(#2fc5ff, #2350e8); }
+.bill-months b { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.bill-months [data-now="true"] b { color: var(--fg); font-weight: 600; }
+.bill-months figcaption { color: var(--muted); font-size: 0.8125rem; }
+@keyframes bill-grow { from { transform: scaleY(0); } }
+
+.bill-found { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.8rem 0.9rem 0.8rem 1.1rem; }
+.bill-found > div { flex: 1 1 16rem; }
+.bill-found b { font-weight: 500; }
+.bill-found p { color: var(--muted); font-size: 0.9375rem; }
+.bill-list { margin: 0; padding: 0; list-style: none; }
+.bill-list > li { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.9rem; transition: translate 0.3s var(--ease); }
+.bill-list > li:hover { translate: 0 -2px; }
+.bill-list > [data-state="paused"] { opacity: 0.55; }
+.bill-list > li > button:first-child { display: flex; flex: 1; min-width: 0; min-height: 5.5rem; align-items: center; gap: 0.9rem; padding: 0.9rem 0.25rem 0.9rem 1rem; border: 0; background: none; text-align: left; }
+.bill-list span:not(.te-logo) { flex: 1; min-width: 0; }
+.bill-list b:not(.te-logo > b) { display: block; overflow: hidden; font-size: 1.1rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.bill-list small { display: block; color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.bill-list em { display: block; color: var(--warn); font-size: 0.875rem; font-style: normal; }
+.bill-list strong { font-size: 1.15rem; font-weight: 600; text-align: right; white-space: nowrap; }
+
+.bill-say { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); }
+.bill-say .te-field { flex: 1 1 14rem; }
+.bill-form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.bill-form > label { display: grid; gap: 0.35rem; font-size: 0.9375rem; font-weight: 500; }
+.bill-form .te-field { font-weight: 400; }
+.bill-wide { grid-column: 1 / -1; }
+.bill-form > footer { display: flex; }
+
+.w-next { display: grid; height: 100%; align-content: start; }
+.w-item { width: calc(100% - 1rem); margin-inline: 0.5rem; border: 0; background: none; text-align: left; }
+.w-item strong { font-weight: 600; }

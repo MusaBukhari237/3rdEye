@@ -96,11 +96,13 @@ export function Menu({
 export function MenuItem({
   active,
   danger,
+  disabled,
   onClick,
   children,
 }: {
   active?: boolean;
   danger?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -108,8 +110,9 @@ export function MenuItem({
     <button
       type="button"
       aria-pressed={active}
+      disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm hover:bg-surface-2 ${
+      className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm hover:bg-surface-2 disabled:opacity-40 ${
         active ? "bg-accent-soft font-medium text-accent" : danger ? "text-danger" : ""
       }`}
     >

@@ -13,6 +13,7 @@
   "dependencies": {
     "@thirdeye/contract": "workspace:*",
     "bcryptjs": "^3.0.3",
+    "highlight.js": "11.11.1",
     "jose": "^6.2.0",
     "next": "~15.5.29",
     "react": "~19.2.9",

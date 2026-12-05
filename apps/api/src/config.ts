@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AgentRuntime } from "@thirdeye/contract";
 import { parseSecretsKey } from "./secrets.js";
 
 export interface VapidConfig {
@@ -12,9 +11,6 @@ export interface VapidConfig {
 export interface Config {
   apiToken: string;
   mcpToken: string;
-  agentRuntime: AgentRuntime;
-  opencodeUrl: string;
-  opencodePassword: string;
   dataDir: string;
   vaultDir: string;
   vaultSeedDir?: string;
@@ -50,10 +46,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const mcpToken = token("MCP_TOKEN");
   if (apiToken && apiToken === mcpToken) problems.push("MCP_TOKEN must be different from API_TOKEN");
 
-  const agentRuntime = read("AGENT_RUNTIME") ?? "opencode";
-  if (agentRuntime !== "opencode" && agentRuntime !== "builtin") problems.push("AGENT_RUNTIME must be opencode or builtin");
-  const opencodePassword = read("OPENCODE_SERVER_PASSWORD");
-  if (agentRuntime === "opencode" && !opencodePassword) problems.push("OPENCODE_SERVER_PASSWORD is required");
   const secretsKey = read("SECRETS_KEY");
   if (secretsKey) {
     try {
@@ -79,9 +71,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     apiToken,
     mcpToken,
-    agentRuntime: agentRuntime as AgentRuntime,
-    opencodeUrl: (read("OPENCODE_URL") ?? "http://opencode:4096").replace(/\/+$/, ""),
-    opencodePassword: opencodePassword ?? "",
     dataDir: read("DATA_DIR") ?? "/data",
     vaultDir: read("VAULT_DIR") ?? "/vault",
     vaultSeedDir: read("VAULT_SEED_DIR") ?? (existsSync(bundledSeed) ? bundledSeed : undefined),

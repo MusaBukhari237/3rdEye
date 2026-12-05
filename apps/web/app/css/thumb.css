@@ -1,0 +1,241 @@
+/* Pictures on cards (components/Thumb.tsx). Sizes inside are in cqmin, so a drawing looks the same at any card size.
+   A card is one sheet of colour: deep where the words are, bright behind the picture. Painted scenes melt into it,
+   drawn things stand on it whole. Nothing is laid over a picture to make words readable. */
+
+.thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  border-radius: inherit;
+  container: thumb / size;
+  background: var(--a);
+  --deep: oklch(from var(--a) 0.31 min(0.14, calc(c * 0.72)) calc(h + var(--turn, -30) * 0.4));
+  --mid: oklch(from var(--a) 0.42 min(0.17, calc(c * 0.9)) calc(h + var(--turn, -30) * 0.2));
+  --glow: oklch(from var(--a) min(0.82, calc(l + 0.17)) c calc(h + var(--turn, -30)));
+}
+
+.thumb-box {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  transition: transform 0.6s var(--ease);
+}
+
+.thumb-box > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Words below. "auto" turns to words on the left when the card is wide. */
+.thumb[data-clear="bottom"],
+.thumb[data-clear="auto"] {
+  background: linear-gradient(to top, var(--deep) 26%, var(--mid) 44%, var(--a) 72%);
+}
+
+.thumb[data-clear="bottom"] > .thumb-box,
+.thumb[data-clear="auto"] > .thumb-box {
+  bottom: 20%;
+}
+
+.thumb:is([data-clear="bottom"], [data-clear="auto"]) > .thumb-box:has(> img) {
+  -webkit-mask-image: linear-gradient(to bottom, black 48%, transparent);
+  mask-image: linear-gradient(to bottom, black 48%, transparent);
+}
+
+.thumb:is([data-clear="bottom"], [data-clear="auto"]) > .thumb-box:has(> .thumb-stage) {
+  bottom: 40%;
+}
+
+.thumb:not([data-clear="none"]) .thumb-stage {
+  background: none;
+}
+
+.thumb:not([data-clear="none"]):has(.thumb-stage) {
+  background:
+    radial-gradient(75% 70% at 96% -8%, var(--glow) 0, transparent 78%),
+    linear-gradient(to top, var(--deep) 26%, var(--mid) 46%, var(--a) 78%);
+}
+
+/* A container can't style itself, so the wide look is a layer inside it. */
+.thumb-wide {
+  display: none;
+}
+
+@container thumb (min-aspect-ratio: 19 / 10) {
+  .thumb[data-clear="auto"] > .thumb-wide {
+    position: absolute;
+    inset: 0;
+    display: block;
+    background:
+      radial-gradient(60% 110% at 104% -10%, var(--glow) 0, transparent 76%),
+      linear-gradient(100deg, var(--deep) 14%, var(--mid) 44%, var(--a) 80%);
+  }
+  .thumb[data-clear="auto"] > .thumb-box,
+  .thumb[data-clear="auto"] > .thumb-box:has(> .thumb-stage) {
+    inset: 0 0 0 54%;
+  }
+  .thumb[data-clear="auto"] > .thumb-box:has(> img) {
+    inset: 0 0 0 36%;
+    -webkit-mask-image: linear-gradient(to right, transparent, black 44%);
+    mask-image: linear-gradient(to right, transparent, black 44%);
+  }
+}
+
+.thumb-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  /* Light moves through neighbouring hues, like the painted scenes. White or black in the mix would look dusty. */
+  background:
+    radial-gradient(80cqmax 64cqmax at 94% -12%, var(--glow) 0, transparent 74%),
+    radial-gradient(70cqmax 70cqmax at -5% 108%, oklch(from var(--a) calc(l - 0.12) calc(c * 1.1) calc(h - var(--turn, -30) * 0.4)) 0, transparent 74%),
+    var(--a);
+}
+
+.thumb-logo {
+  display: grid;
+  place-items: center;
+  width: 34cqmin;
+  height: 34cqmin;
+  border-radius: 27%;
+  background: linear-gradient(#fff, #eef1fb);
+  box-shadow: inset 0 0.6cqmin 0 #fff, 0 3cqmin 8cqmin -2cqmin rgb(0 0 0 / 0.45);
+}
+
+.thumb-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 4.5cqmin;
+  width: 70cqmin;
+  min-height: 64cqmin;
+  padding: 8cqmin;
+  border-radius: 6cqmin;
+  color: #1a1d2b;
+  background: linear-gradient(#fffdf8, #f5efe2);
+  box-shadow: 0 4cqmin 12cqmin -3cqmin rgb(0 0 0 / 0.5);
+  rotate: -2.5deg;
+}
+
+.thumb-glyph {
+  display: block;
+  flex-shrink: 0;
+  background: currentColor;
+}
+
+/* A piece of the app the message came from. */
+.thumb-chat {
+  display: flex;
+  flex-direction: column;
+  width: min(84cqw, 118cqmin);
+  overflow: hidden;
+  border-radius: 8cqmin;
+  color: #111b21;
+  background: #fff;
+  box-shadow: 0 0 0 0.6cqmin rgb(255 255 255 / 0.28), 0 8cqmin 18cqmin -6cqmin rgb(0 0 0 / 0.5);
+}
+
+.thumb-chat-top {
+  display: flex;
+  align-items: center;
+  gap: 3.5cqmin;
+  padding: 3.5cqmin 5cqmin;
+  font-size: 7.5cqmin;
+}
+
+.thumb-face {
+  display: grid;
+  place-items: center;
+  width: 13cqmin;
+  height: 13cqmin;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  font-size: 5.6cqmin;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(140deg, oklch(from var(--a) 0.78 0.14 calc(h + 60)), oklch(from var(--a) 0.56 0.19 calc(h + 20)));
+}
+
+.thumb-chat-body {
+  display: block;
+  padding: 5cqmin 5cqmin 6cqmin;
+  background: oklch(from var(--a) 0.95 0.025 h);
+}
+
+.thumb-bubble {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 94%;
+  padding: 3.5cqmin 4.5cqmin;
+  font-size: 7cqmin;
+  line-height: 1.3;
+  background: #fff;
+  border-radius: 1.2cqmin 5cqmin 5cqmin 5cqmin;
+  box-shadow: 0 0.6cqmin 1.4cqmin rgb(0 0 0 / 0.12);
+}
+
+.thumb-time {
+  display: block;
+  margin-top: 0.5cqmin;
+  text-align: right;
+  font-size: 4.4cqmin;
+  color: #667781;
+}
+
+.thumb-chat[data-app="email"] .thumb-bubble {
+  width: 100%;
+  max-width: none;
+  border-radius: 4cqmin;
+}
+
+.thumb-mini {
+  display: none;
+}
+
+.thumb-mini > .thumb-glyph {
+  background: #fff;
+}
+
+/* A thin strip: one sign instead of a tiny card. */
+@container (max-height: 5rem) {
+  .thumb-chat {
+    display: none !important;
+  }
+  .thumb-mini {
+    display: block !important;
+  }
+  .thumb-paper {
+    width: 84cqw;
+    min-height: 0;
+    padding: 14cqmin;
+    rotate: none;
+  }
+  .thumb-paper > :not(:first-child),
+  .thumb-paper svg,
+  .thumb-big + span {
+    display: none !important;
+  }
+  .thumb-paper > :first-child {
+    font-size: 24cqmin !important;
+  }
+  .thumb-logo {
+    width: 58cqmin;
+    height: 58cqmin;
+  }
+  .thumb-big {
+    font-size: min(46cqmin, 24cqw) !important;
+  }
+}
+
+@media (hover: hover) {
+  .pic-lift:hover > .thumb > .thumb-box {
+    transform: scale(1.04);
+  }
+}

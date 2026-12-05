@@ -1,4 +1,16 @@
 @import "tailwindcss";
+@import "./css/chat.css" layer(components);
+@import "./css/settings.css" layer(components);
+@import "./css/memory.css" layer(components);
+@import "./css/tools.css" layer(components);
+@import "./css/thumb.css" layer(components);
+@import "./css/shell.css" layer(components);
+@import "./css/heartbeat.css" layer(components);
+@import "./css/capture.css" layer(components);
+@import "./css/start.css" layer(components);
+@import "./css/today.css" layer(components);
+@import "./css/todos.css" layer(components);
+@import "./css/models.css" layer(components);
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -242,6 +254,15 @@
     opacity: 0.45;
   }
 
+  /* On the wallpaper a button needs the glass of its own. */
+  .btn.float {
+    background: color-mix(in srgb, var(--solid) 82%, transparent);
+  }
+
+  .btn.float:hover:not(:disabled) {
+    background: var(--solid);
+  }
+
   .btn-primary,
   .btn-primary:hover:not(:disabled) {
     border-color: transparent;
@@ -309,90 +330,10 @@
     transition: transform 0.35s var(--ease), box-shadow 0.35s;
   }
 
-  .pic > img {
-    position: absolute;
-    inset: 0;
-    z-index: -2;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 0.6s var(--ease);
-  }
-
-  /* Dark enough for white text even over the brightest picture. */
-  .pic::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    /* The card's own colour, darkened, so the picture keeps its mood. */
-    --dark: color-mix(in srgb, var(--a, #2453d6) 36%, #03051a);
-    background: linear-gradient(to top, var(--dark) 0, color-mix(in srgb, var(--dark) 86%, transparent) 30%, color-mix(in srgb, var(--dark) 45%, transparent) 56%, transparent 80%);
-  }
-
-  /* A whole illustration above the text, or beside it when the card is wide and low. */
-  .pic > .hero-art {
-    top: -3%;
-    left: 50%;
-    translate: -50% 0;
-    width: auto;
-    height: 64%;
-    aspect-ratio: 1;
-    -webkit-mask-image: radial-gradient(closest-side, black 70%, transparent);
-    mask-image: radial-gradient(closest-side, black 70%, transparent);
-  }
-
-  @container (min-width: 48rem) and (max-width: 71.99rem) {
-    .focus-card > .hero-art {
-      top: 0;
-      left: auto;
-      right: 1rem;
-      translate: none;
-      height: 84%;
-    }
-  }
-
-  .pic-side::after {
-    background: linear-gradient(to right, var(--dark) 0, color-mix(in srgb, var(--dark) 84%, transparent) 45%, transparent 88%);
-  }
-
-  /* A strip that shows a whole illustration in its own colour. */
-  .strip {
-    position: relative;
-    overflow: hidden;
-    background: var(--a);
-  }
-
-  .strip > img {
-    position: absolute;
-    top: -34%;
-    left: 50%;
-    height: 168%;
-    max-width: none;
-    translate: -50% 0;
-    aspect-ratio: 1;
-    -webkit-mask-image: linear-gradient(to right, transparent, black 24%, black 76%, transparent);
-    mask-image: linear-gradient(to right, transparent, black 24%, black 76%, transparent);
-    transition: scale 0.5s var(--ease);
-  }
-
-  .strip > img[data-photo] {
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    translate: none;
-    object-fit: cover;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-
   @media (hover: hover) {
     .pic-lift:hover {
       transform: translateY(-4px);
       box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), var(--shadow-lg);
-    }
-    .pic-lift:hover > img {
-      transform: scale(1.05);
     }
   }
 
@@ -423,6 +364,12 @@
     -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
     mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
     padding-bottom: 1.5rem;
+  }
+
+  /* A row that scrolls sideways: the edges fade, so it is clear there is more. */
+  .fade-x {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 1.25rem, black calc(100% - 3rem), transparent);
+    mask-image: linear-gradient(to right, transparent, black 1.25rem, black calc(100% - 3rem), transparent);
   }
 
   .no-bar {

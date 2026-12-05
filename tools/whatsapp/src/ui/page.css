@@ -1,0 +1,76 @@
+.wa-talk .te-who:hover { translate: none; background: none; }
+.wa-talk { transition: translate 0.3s var(--ease); }
+.wa-talk:hover { translate: 0 -2px; }
+.wa-face { position: relative; flex: none; line-height: 0; }
+.wa-face > i { position: absolute; right: -0.1rem; bottom: -0.1rem; width: 0.95rem; height: 0.95rem; border: 2.5px solid var(--solid); border-radius: 50%; background: var(--c); }
+.wa-more { display: grid; justify-items: start; gap: 0.5rem; padding: 0 1.1rem 1.1rem 4.75rem; }
+.wa-known { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; color: var(--accent); font-size: 0.9375rem; line-height: 1.35; }
+.wa-quiet { padding: 1.1rem; }
+.wa-quiet h3 { padding: 0 0.5rem 0.4rem; font-size: 1.15rem; font-weight: 500; }
+.wa-plain { border: 0; background: none; text-align: left; }
+
+.wa-bubble { position: relative; display: block; width: fit-content; max-width: min(34rem, 88%); padding: 0.55rem 0.9rem 0.6rem; border-radius: 0.4rem 1.2rem 1.2rem 1.2rem; background: var(--surface-2); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wa-more .wa-bubble { max-width: 100%; }
+.wa-bubble > b { display: block; color: var(--accent); font-size: 0.8125rem; font-weight: 600; }
+.wa-bubble .te-icon { margin-right: 0.35rem; vertical-align: -0.1em; color: var(--ok); }
+.wa-bubble time { float: right; margin: 0.35rem 0 -0.15rem 0.8rem; color: var(--muted); font-size: 0.6875rem; }
+.wa-bubble[data-mine="true"] { margin-left: auto; border-radius: 1.2rem 0.4rem 1.2rem 1.2rem; background: color-mix(in oklab, #12b76a 24%, var(--solid)); }
+.wa-bubble blockquote { margin: 0 0 0.4rem; padding: 0.3rem 0.7rem; border-left: 3px solid var(--ok); border-radius: 0.4rem; background: var(--surface-2); color: var(--muted); font-size: 0.875rem; }
+.wa-bubble blockquote b { display: block; color: var(--ok); }
+.wa-bubble img, .wa-bubble video { max-width: 100%; max-height: 22rem; margin: 0.15rem 0 0.3rem; border-radius: 0.9rem; }
+.wa-bubble audio { display: block; width: min(19rem, 100%); height: 2.75rem; }
+.wa-bubble em { color: var(--muted); }
+.wa-heard { display: block; margin-top: 0.45rem; }
+.wa-link { display: block; min-height: 2.25rem; padding: 0.25rem 0; border: 0; background: none; color: var(--accent); font-size: 0.9375rem; }
+.wa-react { position: absolute; right: 0.6rem; bottom: -0.75rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--solid); box-shadow: var(--shadow); font-style: normal; font-size: 0.8rem; }
+
+[data-view="chats"].te-page { display: flex; height: 100dvh; flex-direction: column; padding-bottom: 6.5rem; }
+.wa-two { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(17rem, 24rem) minmax(0, 1fr); gap: 1rem; }
+.wa-side { display: flex; min-height: 0; flex-direction: column; gap: 0.6rem; padding: 0.75rem; }
+.wa-side .te-search { flex: 1; }
+.wa-scroll { min-height: 0; flex: 1; overflow-y: auto; }
+.wa-none { padding: 2rem 1rem; text-align: center; }
+.wa-hide { display: none; }
+.te-item:hover .wa-hide, .te-item:focus-within .wa-hide { display: inline-flex; margin-block: -0.4rem; }
+.te-item:hover:has(.wa-hide) > time, .te-item:focus-within:has(.wa-hide) > time { display: none; }
+.wa-chat { display: flex; min-height: 0; flex-direction: column; }
+.wa-chat > header { padding: 0.75rem 0.75rem 0.75rem 1.1rem; border-bottom: 1px solid var(--line); }
+.wa-back { display: none; }
+.wa-list { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 0.5rem; overflow-y: auto; padding: 1rem 1.25rem; }
+.wa-list > :first-child { margin-top: auto; }
+.wa-day, .wa-system { align-self: center; margin: 0.6rem 0; padding: 0.15rem 0.8rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.8125rem; text-align: center; }
+.wa-older { align-self: center; }
+.wa-empty { display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; color: var(--muted); text-align: center; }
+@media (max-width: 59.99rem) {
+  .wa-two { grid-template-columns: minmax(0, 1fr); }
+  .wa-two[data-open="true"] > .wa-side, .wa-two[data-open="false"] > .wa-chat { display: none; }
+  .wa-back { display: inline-flex; margin-left: -0.6rem; }
+  .wa-more { padding-left: 1.1rem; }
+}
+
+/* Set-up */
+.setup-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 1.75rem; }
+.setup-end .te-btn { min-height: 3.25rem; padding-inline: 1.6rem; font-size: 1rem; }
+.setup-problem { margin-bottom: 1rem; padding: 0.8rem 1.1rem; border-radius: 1.1rem; color: var(--danger); background: var(--danger-soft); }
+.setup-have { margin-top: 0.75rem; cursor: default; }
+.link { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); align-items: center; gap: 1.75rem; margin-top: 1.5rem; }
+.link-box { display: grid; aspect-ratio: 1; place-items: center; border-radius: 1.75rem; background: #fff; color: #0a9155; font-size: 2rem; box-shadow: var(--shadow); transition: opacity 0.3s; }
+.link-box[data-dim="true"] .link-code { opacity: 0.25; }
+.link-box .te-btn { font-size: 1rem; color: #fff; background: #0d1020; }
+.link-code { width: 100%; height: 100%; }
+.link-facts { display: grid; gap: 0.6rem; margin: 1.25rem 0 0; padding: 0; list-style: none; font-size: 1.0625rem; }
+.link-facts li::before { content: "✓"; margin-right: 0.7rem; color: var(--ok); font-weight: 700; }
+.link-note { margin-top: 1.5rem; }
+@media (max-width: 47.99rem) { .link { grid-template-columns: minmax(0, 1fr); } .link-box { max-width: 17rem; width: 100%; justify-self: center; } }
+
+/* Card on Today */
+.w-line { margin: 0 1.25rem 0.5rem; font-size: 1.0625rem; line-height: 1.35; color: var(--muted); }
+.w-item { width: calc(100% - 1rem); margin-inline: 0.5rem; border: 0; background: none; text-align: left; }
+
+.wa-side[data-private="true"] .wa-hide { display: inline-flex; }
+.wa-side[data-private="true"] .te-item { cursor: default; }
+.wa-private { display: flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; margin-top: 0.5rem; padding: 0.75rem; border-radius: 1rem; color: var(--muted); font-size: 0.875rem; transition: color 0.2s, background-color 0.2s; }
+.wa-private:hover { color: var(--fg); background: var(--surface-2); }
+.wa-private-note { display: flex; align-items: center; gap: 0.4rem; margin: 0.25rem 0.25rem 0.5rem; color: var(--muted); font-size: 0.875rem; }
+
+.setup-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.6rem; font-size: 0.875rem; color: var(--muted); }

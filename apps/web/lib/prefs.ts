@@ -4,7 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { DEFAULT_PREFS, KEY, type Prefs, SCALE, type Theme, WALLPAPERS } from "./prefs-script";
+import { DEFAULT_PREFS, KEY, type Prefs, SCALE, type Theme, WALL_KEY, WALLPAPERS } from "./prefs-script";
 
 export * from "./prefs-script";
 
@@ -42,7 +42,29 @@ function apply(prefs: Prefs) {
   const tone = resolveTheme(prefs.theme);
   root.dataset.theme = tone;
   root.style.setProperty("--ui", String(prefs.scale / 100));
-  root.style.setProperty("--wall", `url(/wall/${prefs[tone]}.webp)`);
+  const own = ownWallpaper(tone);
+  root.style.setProperty("--wall", `url(${own ? `/api/proxy/files/${own}` : `/wall/${prefs[tone]}.webp`})`);
+}
+
+/** File id of the owner's own wallpaper, or "". */
+export function ownWallpaper(tone: "dark" | "light"): string {
+  try {
+    const id = localStorage.getItem(WALL_KEY[tone]) ?? "";
+    return /^[0-9A-HJKMNP-TV-Z]{26}$/.test(id) ? id : "";
+  } catch {
+    return "";
+  }
+}
+
+/** "" goes back to the chosen built-in one. */
+export function setOwnWallpaper(tone: "dark" | "light", id: string) {
+  try {
+    if (id) localStorage.setItem(WALL_KEY[tone], id);
+    else localStorage.removeItem(WALL_KEY[tone]);
+  } catch {
+    // private window
+  }
+  setPrefs({});
 }
 
 export function setPrefs(patch: Partial<Prefs>) {

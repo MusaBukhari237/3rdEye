@@ -71,6 +71,10 @@ To use that server from the desktop app, choose **Connect to my server** and typ
 
 > Plain `http://` sends your password and data unencrypted. On the open internet, put a reverse proxy with HTTPS (Caddy, Traefik, nginx) in front, or reach the server over a VPN such as Tailscale or WireGuard.
 
+## Built-in tools
+
+3rdEye ships with Mail, WhatsApp, Library, Loose ends, Calendar, Code watch, Bills and Focus. You can find their source in [`tools/`](tools/) and add them from **Tools** in 3rdEye. See the [tool developer guide](docs/TOOLS.md) to build your own.
+
 ## AI providers
 
 OpenAI, OpenRouter, Google, Ollama, or any address that speaks the OpenAI chat format. Choose a model for each agent in Settings. What you ask, and the notes an agent reads to answer, go to the provider you pick. With Ollama nothing leaves your machine.

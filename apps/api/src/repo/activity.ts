@@ -23,7 +23,7 @@ export function listActivity(db: Db, limit: number): Activity[] {
   return (db.prepare("SELECT * FROM activity ORDER BY at DESC, id DESC LIMIT ?").all(limit) as ActivityRow[]).map(asActivity);
 }
 
-export function recordActivity(db: Db, action: Action, changes: Changes, at = new Date()): Activity {
+export function recordActivity(db: Db, action: Action, changes: Changes | Record<string, never>, at = new Date()): Activity {
   const row = { ...action, id: nextId(at.getTime()), at: at.toISOString(),
     session_id: null, undone_at: null, changes: JSON.stringify(changes) };
   db.prepare(
@@ -54,10 +54,14 @@ function rows(db: Db, kind: RowKind, id: string): Record<string, Row | null> {
   return result;
 }
 
-// Link previews are background enrichment of the same to-do. They do not block undo.
-function sameRow(kind: RowKind, a: Row | null, b: Row | null): boolean {
-  if (kind === "todo" && a && b) return JSON.stringify({ ...a, link_cover: "" }) === JSON.stringify({ ...b, link_cover: "" });
-  return JSON.stringify(a) === JSON.stringify(b);
+/** Filled in by the app after a save. They don't count as a change someone made since. */
+const ENRICHED = ["link_cover", "thumb"];
+
+function sameRow(kind: RowKind, a: Row | null, b: Row | null, ignore: string[] = ["link_cover"]): boolean {
+  if (!a || !b) return a === b;
+  const skip = new Set(kind === "todo" ? ignore : []);
+  // Snapshots from before a migration don't have its new columns.
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => skip.has(key) || (a[key] ?? null) === (b[key] ?? null));
 }
 
 export function trackRow<T>(
@@ -81,7 +85,7 @@ export function trackRow<T>(
 
 function undoRows(db: Db, kind: RowKind, { before, after }: RowChanges): void {
   for (const [id, expected] of Object.entries(after)) {
-    if (!sameRow(kind, row(db, kind, id), expected)) throw new HttpError(409, "This item has changed since the agent acted");
+    if (!sameRow(kind, row(db, kind, id), expected, ENRICHED)) throw new HttpError(409, "This item has changed since the agent acted");
   }
   for (const [id, value] of Object.entries(before)) {
     if (!value) db.prepare(`DELETE FROM ${tables[kind]} WHERE id = ?`).run(id);
@@ -100,7 +104,7 @@ export function undoActivity(db: Db, vault: MemoryVault, id: string): Activity {
   return db.transaction(() => {
     const entry = db.prepare("SELECT * FROM activity WHERE id = ?").get(id) as ActivityRow | undefined;
     if (!entry) throw notFound("Activity");
-    if (!asActivity(entry).can_undo) throw new HttpError(409, "This change cannot be undone");
+    if (entry.kind === "app" || !asActivity(entry).can_undo) throw new HttpError(409, "This change cannot be undone");
     if (entry.kind === "memory") vault.undo(JSON.parse(entry.changes));
     else undoRows(db, entry.kind, JSON.parse(entry.changes));
     entry.undone_at = new Date().toISOString();

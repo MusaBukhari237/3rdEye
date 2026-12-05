@@ -8,7 +8,7 @@ import path from "node:path";
 const tar = path.join(process.env.SystemRoot ?? "C:/Windows", "System32/tar.exe");
 
 const desktop = import.meta.dirname;
-const cache = path.join(desktop, "bundle");
+const cache = path.resolve(process.env.THIRDEYE_DESKTOP_CACHE ?? path.join(desktop, "bundle"));
 const server = path.join(cache, "server");
 const standalone = path.resolve(desktop, "../standalone");
 
@@ -49,14 +49,16 @@ mkdirSync(cache, { recursive: true });
 if (!process.argv.includes("--skip-server-build")) run(process.execPath, [path.join(standalone, "build.mjs")]);
 const [nodeZip, gitZip] = await Promise.all([download(nodeRelease), download(gitRelease)]);
 rmSync(server, { recursive: true, force: true });
-cpSync(path.join(standalone, "dist"), server, {
+cpSync(path.resolve(process.env.THIRDEYE_STANDALONE_OUT ?? path.join(standalone, "dist")), server, {
   recursive: true,
   filter: (file) => !lstatSync(file).isSymbolicLink(),
 });
 const runtime = "node-v22.23.5-win-x64";
-run(tar, ["-xf", nodeZip, "-C", cache, `${runtime}/node.exe`, `${runtime}/LICENSE`]);
+run(tar, ["-xf", nodeZip, "-C", cache, `${runtime}/node.exe`, `${runtime}/LICENSE`, `${runtime}/npm.cmd`, `${runtime}/node_modules/npm`]);
 copyFileSync(path.join(cache, runtime, "node.exe"), path.join(server, "node.exe"));
 copyFileSync(path.join(cache, runtime, "LICENSE"), path.join(server, "NODE-LICENSE"));
+copyFileSync(path.join(cache, runtime, "npm.cmd"), path.join(server, "npm.cmd"));
+cpSync(path.join(cache, runtime, "node_modules/npm"), path.join(server, "node_modules/npm"), { recursive: true });
 const git = path.join(server, "git");
 mkdirSync(git);
 run(tar, ["-xf", gitZip, "-C", git]);

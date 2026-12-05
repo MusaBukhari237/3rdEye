@@ -1,0 +1,294 @@
+/* Today. On a wide screen the whole board fits between the navigation and the bottom row. */
+
+.today-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.today-focus {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 27rem;
+  border-radius: 2.25rem;
+}
+
+.today-found {
+  min-height: 22rem;
+}
+
+.today-strip {
+  min-height: 15rem;
+}
+
+.today-week {
+  min-height: 15rem;
+}
+
+@container (min-width: 48rem) {
+  .today-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .today-focus,
+  .today-strip,
+  .today-week {
+    grid-column: 1 / -1;
+  }
+  .today-found {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+  }
+}
+
+@container (min-width: 72rem) {
+  .today-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: minmax(9.5rem, 0.62fr) minmax(15rem, 1.15fr) minmax(13.5rem, 0.95fr);
+    height: max(40rem, calc(100dvh - 12.5rem));
+  }
+  .today-grid > * {
+    grid-column: span 3;
+    min-height: 0;
+  }
+  .today-grid > .today-focus {
+    grid-column: 1 / span 6;
+    grid-row: 1 / span 2;
+  }
+  .today-grid > .today-found {
+    grid-column: 10 / span 3;
+    grid-row: 1 / span 2;
+  }
+  .today-grid > .today-strip {
+    grid-column: 1 / span 7;
+    grid-row: 3;
+  }
+  .today-grid > .today-week {
+    grid-column: 8 / span 5;
+    grid-row: 3;
+  }
+}
+
+/* ---------- The big card ---------- */
+
+.today-focus-words {
+  flex-shrink: 0;
+  padding: 1.5rem 1.75rem 1rem;
+  animation: rise 0.5s var(--ease);
+}
+
+/* This card has more to say than others, so it lays the picture out by itself. */
+.today-focus > .focus-thumb.thumb {
+  background:
+    radial-gradient(60% 90% at 100% 0, var(--glow) 0, transparent 75%),
+    linear-gradient(100deg, var(--deep) 12%, var(--mid) 44%, var(--a) 78%);
+}
+
+.today-focus > .focus-thumb > .thumb-box {
+  animation: fade 0.5s;
+}
+
+.today-focus > .focus-thumb > .thumb-box:has(> .thumb-stage) {
+  inset: 0 0.5rem 4.25rem 54%;
+}
+
+.today-focus > .focus-thumb > .thumb-box:has(> img) {
+  inset: 0 0 0 34%;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 42%);
+  mask-image: linear-gradient(to right, transparent, black 42%);
+}
+
+.today-focus-words {
+  max-width: 56%;
+}
+
+/* Narrow: the picture on top, the words under it. */
+@container (max-width: 35.99rem) {
+  .today-focus {
+    padding-top: 13rem;
+  }
+  .today-focus-words {
+    max-width: none;
+  }
+  .today-focus > .focus-thumb.thumb {
+    background:
+      radial-gradient(90% 40% at 90% 0, var(--glow) 0, transparent 75%),
+      linear-gradient(to top, var(--deep) 45%, var(--mid) 62%, var(--a) 84%);
+  }
+  .today-focus > .focus-thumb > .thumb-box:has(> .thumb-stage) {
+    inset: 0 0 auto;
+    height: 14rem;
+  }
+  .today-focus > .focus-thumb > .thumb-box:has(> img) {
+    inset: 0 0 auto;
+    height: 20rem;
+    -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent);
+    mask-image: linear-gradient(to bottom, black 55%, transparent);
+  }
+}
+
+.today-focus > .focus-thumb .thumb-stage {
+  perspective: 120cqmin;
+}
+
+.today-focus > .focus-thumb .thumb-stage > * {
+  transform: rotateY(calc(var(--rx, 0) * 16deg)) rotateX(calc(var(--ry, 0) * -14deg)) translate(calc(var(--rx, 0) * 4cqmin), calc(var(--ry, 0) * 4cqmin));
+  transition: transform 0.45s var(--ease);
+}
+
+.today-focus > .focus-thumb .thumb-box > img {
+  transform: scale(1.06) translate(calc(var(--rx, 0) * -2.5%), calc(var(--ry, 0) * -2.5%));
+  transition: transform 0.6s var(--ease);
+}
+
+.today-step {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.25rem;
+  text-align: left;
+}
+
+.today-step > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  border-radius: 0.4375rem;
+  color: #0c1a00;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7);
+  transition: background-color 0.2s, box-shadow 0.2s, scale 0.2s var(--ease);
+}
+
+.today-step:hover > span:first-child {
+  scale: 1.12;
+}
+
+.today-step[aria-checked="true"] > span:first-child {
+  background: var(--lime);
+  box-shadow: none;
+}
+
+.today-next-label {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 1.4rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgb(255 255 255 / 0.78);
+}
+
+.today-next {
+  position: relative;
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.today-next-pic {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  height: 3.25rem;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.28);
+  opacity: 0.86;
+  transition: opacity 0.2s, transform 0.3s var(--ease), box-shadow 0.2s;
+}
+
+.today-next-pic:hover {
+  opacity: 1;
+  transform: translateY(-3px);
+}
+
+.today-next-pic[aria-pressed="true"] {
+  opacity: 1;
+  box-shadow: 0 0 0 2.5px #fff;
+}
+
+/* ---------- Small cards ---------- */
+
+.routine {
+  display: flex;
+  align-items: center;
+  border-radius: 1.125rem;
+  transition: background-color 0.15s, opacity 0.3s;
+}
+
+.routine:hover {
+  background: var(--surface-2);
+}
+
+.routine[data-done] {
+  opacity: 0.6;
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  height: 100%;
+  border-radius: 1rem;
+  color: var(--muted);
+}
+
+.week-bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 2.75rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+  transition: background-color 0.2s, transform 0.3s var(--ease);
+}
+
+.week-day:hover .week-bar {
+  transform: translateY(-3px);
+}
+
+.week-fill {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 2rem;
+  padding-top: 0.4375rem;
+  transform-origin: bottom;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(to top, #1f5bff, #16b6dd);
+  animation: grow-y 0.8s var(--ease) backwards;
+  transition: height 0.6s var(--ease), background-color 0.3s;
+}
+
+.week-fill[data-empty] {
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.week-day[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.week-day[aria-pressed="true"] .week-fill:not([data-empty]) {
+  color: #0c1a00;
+  background: var(--lime);
+}
+
+.week-day[aria-pressed="true"] .week-bar {
+  box-shadow: 0 0 0 2px var(--fg);
+}

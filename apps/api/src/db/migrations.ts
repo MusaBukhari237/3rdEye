@@ -134,7 +134,110 @@ export const MIGRATIONS = [
   );
   CREATE INDEX builtin_messages_session ON builtin_messages (session_id, seq);
   `,
+  migrateV3,
+  `CREATE TABLE app_links (id TEXT PRIMARY KEY, link TEXT NOT NULL, secret TEXT NOT NULL, disabled TEXT NOT NULL DEFAULT '[]');`,
 ] as const;
+
+/** Version 6: agents, one chat store, captures with files, heartbeat steps, thumbnails, tools, import. */
+function migrateV3(db: Db): void {
+  db.exec(`
+  ALTER TABLE todos ADD COLUMN thumb TEXT;
+  ALTER TABLE todos ADD COLUMN origin TEXT;
+
+  -- Bytes live in DATA_DIR/files/<id>. "data" only holds pictures saved before version 3.
+  CREATE TABLE files_v3 (
+    id TEXT PRIMARY KEY, mime TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0,
+    data BLOB, created_at TEXT NOT NULL DEFAULT ''
+  );
+  INSERT INTO files_v3 (id, mime, size, data) SELECT id, mime, length(data), data FROM files;
+  DROP TABLE files;
+  ALTER TABLE files_v3 RENAME TO files;
+
+  CREATE TABLE captures_v3 (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', files TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','working','done','waiting','failed','dismissed')),
+    note TEXT NOT NULL DEFAULT '', transcript TEXT NOT NULL DEFAULT '', links TEXT NOT NULL DEFAULT '[]',
+    session_id TEXT, origin TEXT NOT NULL DEFAULT 'app', attempts INTEGER NOT NULL DEFAULT 0, retry_at TEXT,
+    created_at TEXT NOT NULL, processed_at TEXT
+  );
+  INSERT INTO captures_v3 (id, content, status, note, created_at, processed_at)
+    SELECT id, content, CASE status WHEN 'processed' THEN 'done' WHEN 'dismissed' THEN 'dismissed'
+      ELSE CASE WHEN note <> '' THEN 'failed' ELSE 'new' END END, note, created_at, processed_at FROM captures;
+  DROP TABLE captures;
+  ALTER TABLE captures_v3 RENAME TO captures;
+  CREATE INDEX captures_status ON captures (status, created_at);
+
+  CREATE TABLE connections (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1,
+    -- "" = the owner's normal login
+    home TEXT NOT NULL DEFAULT '', base_url TEXT NOT NULL DEFAULT '', credential TEXT, created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE chat_groups (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT NOT NULL DEFAULT '', tint TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE chats (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', group_id TEXT REFERENCES chat_groups(id) ON DELETE SET NULL,
+    pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0,
+    model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '',
+    access TEXT NOT NULL DEFAULT 'ask' CHECK (access IN ('ask','edits','full')),
+    origin TEXT NOT NULL DEFAULT 'chat', preview TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, updated TEXT NOT NULL
+  );
+  CREATE INDEX chats_recent ON chats (archived, updated DESC);
+  CREATE TABLE chat_messages (
+    seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user','assistant')), at TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+    parts TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '', wire TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX chat_messages_chat ON chat_messages (chat_id, seq);
+  -- The program's own session for a chat, so it can be resumed. seen = last message it knows.
+  CREATE TABLE chat_links (
+    chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, connection_id TEXT NOT NULL,
+    external_id TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (chat_id, connection_id)
+  );
+
+  ALTER TABLE heartbeat_runs ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE heartbeat_runs ADD COLUMN model TEXT NOT NULL DEFAULT '';
+  ALTER TABLE heartbeat_runs ADD COLUMN parts TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE heartbeat_findings ADD COLUMN thumb TEXT;
+  CREATE TABLE heartbeat_steps (
+    seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, run_id TEXT NOT NULL REFERENCES heartbeat_runs(id) ON DELETE CASCADE,
+    part TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
+    activity_id TEXT
+  );
+  CREATE INDEX heartbeat_steps_run ON heartbeat_steps (run_id, seq);
+
+  CREATE TABLE tools (
+    id TEXT PRIMARY KEY, manifest TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL CHECK (source IN ('builtin','store','repo','folder','made')), repo TEXT NOT NULL DEFAULT '',
+    ref TEXT NOT NULL DEFAULT '', path TEXT NOT NULL, needs_setup INTEGER NOT NULL DEFAULT 0,
+    problem TEXT NOT NULL DEFAULT '', badge INTEGER NOT NULL DEFAULT 0, status_line TEXT NOT NULL DEFAULT '',
+    settings TEXT NOT NULL DEFAULT '{}', installed_at TEXT NOT NULL
+  );
+  CREATE TABLE tool_data (
+    tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL,
+    secret INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tool_id, secret, key)
+  );
+
+  CREATE TABLE import_runs (
+    id TEXT PRIMARY KEY, status TEXT NOT NULL, state TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT
+  );
+  `);
+
+  // Heartbeat times become slots where everything runs.
+  const times = db.prepare("SELECT value FROM settings WHERE key = 'heartbeat.times'").pluck().get() as string | undefined;
+  if (times) {
+    const slots = (JSON.parse(times) as string[]).map((time) => ({ time, off: [] }));
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('heartbeat.slots', ?)").run(JSON.stringify(slots));
+  }
+  // Model choices named OpenCode providers. Connections have new ids, so start from automatic.
+  db.prepare("DELETE FROM settings WHERE key LIKE 'models.%' OR key IN ('media.route','heartbeat.times','heartbeat.sources')").run();
+  // Someone who already uses the app has been through the first run.
+  const used = db.prepare("SELECT (SELECT count(*) FROM todos) + (SELECT count(*) FROM captures)").pluck().get() as number;
+  if (used > 0) db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('onboarding', ?)").run(JSON.stringify({ done: true, step: "welcome" }));
+}
+
 
 /** Rebuild the original table with its original columns and schema objects. */
 function migrateOwnerIdentity(db: Db): void {

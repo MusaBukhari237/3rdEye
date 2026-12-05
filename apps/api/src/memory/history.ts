@@ -41,8 +41,8 @@ export class VaultHistory {
     this.format = this.git(["rev-parse", "--show-object-format"])!.toString().trim();
   }
 
-  /** Stage explicit Markdown bytes. Git never traverses the vault or opens a vault symlink. */
-  commit(files: Map<string, Buffer | null>, actor: Activity["actor"], message: string, options: { scan?: boolean; move?: NoteMove } = {}): void {
+  /** True when something changed. Stage explicit Markdown bytes. Git never traverses the vault or opens a vault symlink. */
+  commit(files: Map<string, Buffer | null>, actor: Activity["actor"], message: string, options: { scan?: boolean; move?: NoteMove } = {}): boolean {
     this.init();
     let staged = new Map<string, string>();
     if (options.scan) {
@@ -71,7 +71,9 @@ export class VaultHistory {
     if (!this.git(["diff", "--cached", "--quiet"], undefined, true)) {
       this.git(["-c", `user.name=${actor}`, "-c", "user.email=history@thirdeye.invalid", "commit", "-q", "-m", message,
         ...(options.move ? ["-m", JSON.stringify(options.move)] : [])]);
+      return true;
     }
+    return false;
   }
 
   private versions(name: string): { version: MemoryVersion; paths: string[] }[] {
@@ -88,8 +90,8 @@ export class VaultHistory {
           paths: paths.map((p) => p.replace(/^\n/, "")).filter(Boolean) });
         if (message?.startsWith("Move ") && body) {
           const move = JSON.parse(body) as NoteMove;
-          if (move.to === name) {
-            previous = move;
+          if (move.to === name || name.startsWith(move.to + "/")) {
+            previous = { to: name, from: move.from + name.slice(move.to.length) };
             start = id + "^";
             break;
           }

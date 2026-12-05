@@ -1,0 +1,92 @@
+{
+  "id": "ai-chats",
+  "name": "Loose ends",
+  "version": "1.0.0",
+  "app": "3.0.0",
+  "tagline": "AI chats you never read or never finished.",
+  "about": "You asked five AIs for five things, and then lunch happened. This finds the chats that still need you.\n\n- Chats that wait for an answer, finished unread, or stopped halfway\n- Looks at Claude Code, Codex, T3 Code, OpenCode, Cursor and more on this computer\n- Says in a line what is left, so you can decide without reading it all\n- Continue any of them here, with the whole story taken along\n\nIt only reads the files those apps keep on your computer.",
+  "author": "3rdEye",
+  "license": "MIT",
+  "icon": "loose-ends",
+  "cover": "cover.webp",
+  "tint": "#6d28d9",
+  "category": "work",
+  "page": {
+    "entry": "ui/index.html",
+    "label": "Loose ends"
+  },
+  "widgets": [
+    {
+      "id": "ends",
+      "title": "Loose ends",
+      "entry": "ui/widget.html",
+      "size": "wide"
+    }
+  ],
+  "status": true,
+  "heartbeat": {
+    "label": "Finds AI chats that wait for you"
+  },
+  "server": "server.mjs",
+  "settings": [
+    {
+      "key": "days",
+      "label": "Look back",
+      "type": "choice",
+      "options": [
+        {
+          "value": "7",
+          "label": "One week"
+        },
+        {
+          "value": "30",
+          "label": "One month"
+        },
+        {
+          "value": "90",
+          "label": "Three months"
+        }
+      ],
+      "default": "30"
+    },
+    {
+      "key": "hours",
+      "label": "Wait before it counts",
+      "help": "So it doesn't name what you are working on now.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "1",
+          "label": "One hour"
+        },
+        {
+          "value": "4",
+          "label": "Four hours"
+        },
+        {
+          "value": "24",
+          "label": "One day"
+        }
+      ],
+      "default": "4"
+    }
+  ],
+  "commands": [
+    {
+      "id": "refresh",
+      "title": "Find loose ends",
+      "icon": "loose-ends"
+    }
+  ],
+  "permissions": [
+    "ai-chats",
+    "ai",
+    "todos:read",
+    "todos:write",
+    "chat",
+    "notify"
+  ],
+  "needs": [
+    "chat"
+  ]
+}

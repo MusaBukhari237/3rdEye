@@ -3,8 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.33.2",
   "scripts": {
-    "dev:api": "pnpm --filter @thirdeye/api dev",
-    "dev:web": "pnpm --filter @thirdeye/web dev",
+    "dev": "node scripts/dev.mjs",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

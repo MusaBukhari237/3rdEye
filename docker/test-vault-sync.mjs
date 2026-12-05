@@ -18,6 +18,12 @@ const override = path.join(directory, "test.yaml");
 writeFileSync(envFile, "");
 writeFileSync(override, `
 services:
+  thirdeye:
+    image: ${project}-standalone
+    build:
+      context: .
+      dockerfile: Dockerfile.standalone
+    ports: !reset []
   peer:
     profiles: [vault-sync]
     image: ${project}-syncthing
@@ -55,8 +61,8 @@ volumes:
   relay-state:
 `);
 const env = {
-  ...process.env, COMPOSE_PROFILES: "", AGENT_RUNTIME: "builtin",
-  API_TOKEN: randomUUID(), MCP_TOKEN: randomUUID(), OPENCODE_SERVER_PASSWORD: randomUUID(),
+  ...process.env, COMPOSE_PROFILES: "", APP_PASSWORD: randomUUID(), APP_PASSWORD_HASH: "",
+  PUBLIC_ORIGIN: "", PUBLIC_URL: "", TRUSTED_PROXIES: "",
   SECRETS_KEY: "", VAPID_PUBLIC_KEY: "", VAPID_PRIVATE_KEY: "", VAPID_SUBJECT: "", GEMINI_API_KEY: "",
   SYNCTHING_PC_DEVICE_ID: "", SYNCTHING_FOLDER_ID: "", PEER_DEVICE: "",
 };
@@ -123,10 +129,18 @@ for endpoint, patch in changes.items():
 }
 
 function api(method, url, body, expected = 200) {
-  const answer = inContainer("api", "node", "--input-type=module", "-e", `
-const response = await fetch('http://127.0.0.1:8080' + ${JSON.stringify(url)}, {
+  const answer = inContainer("thirdeye", "node", "--input-type=module", "-e", `
+import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+const { sessionSecret } = JSON.parse(await readFile('/data/server-secrets.json', 'utf8'));
+const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const now = Math.floor(Date.now() / 1000);
+const body = encode({ alg: 'HS256' }) + '.' + encode({ sub: 'me', iat: now, exp: now + 60 });
+const session = body + '.' + createHmac('sha256', sessionSecret).update(body).digest('base64url');
+const origin = 'http://127.0.0.1:4321';
+const response = await fetch(origin + '/api/proxy' + ${JSON.stringify(url)}, {
   method: ${JSON.stringify(method)},
-  headers: { authorization: 'Bearer ' + process.env.API_TOKEN, 'content-type': 'application/json' },
+  headers: { cookie: 'thirdeye_session=' + session, origin, 'content-type': 'application/json' },
   ${body === undefined ? "" : `body: JSON.stringify(${JSON.stringify(body)}),`}
 });
 if (response.status !== ${expected}) throw new Error('HTTP ' + response.status + ': ' + await response.text());
@@ -136,12 +150,12 @@ console.log(JSON.stringify(await response.json()));
 }
 
 try {
-  assert.deepEqual(compose("config", "--services").split(/\r?\n/).sort(), ["api", "opencode"]);
-  if (!prebuilt) docker([...base, "--profile", "vault-sync", "build", "api", "syncthing"], 300_000);
-  compose("up", "-d", "--wait", "--wait-timeout", "40", "--no-build", "api");
-  commands.push("API started with vault-sync off");
+  assert.deepEqual(compose("config", "--services").split(/\r?\n/).sort(), ["thirdeye"]);
+  if (!prebuilt) docker([...base, "--profile", "vault-sync", "build", "thirdeye", "syncthing"], 300_000);
+  compose("up", "-d", "--wait", "--wait-timeout", "40", "--no-build", "thirdeye");
+  commands.push("3rdEye started with vault-sync off");
   api("PUT", "/settings", { "heartbeat.enabled": false });
-  assert.equal(compose("ps", "--services"), "api");
+  assert.equal(compose("ps", "--services"), "thirdeye");
 
   const id = (service) => {
     const output = sync("run", "--rm", "--no-deps", "-T", service);
@@ -154,7 +168,7 @@ try {
   env.SYNCTHING_PC_DEVICE_ID = pcDevice;
   env.PEER_DEVICE = serverDevice;
   env.SYNCTHING_FOLDER_ID = "vault-qa";
-  sync("up", "-d", "--wait", "--wait-timeout", "40", "--no-build", "api", "syncthing", "peer", ...(relay ? ["relay"] : []));
+  sync("up", "-d", "--wait", "--wait-timeout", "40", "--no-build", "thirdeye", "syncthing", "peer", ...(relay ? ["relay"] : []));
   console.log(`Both real Syncthing peers started. Pairing over ${relay ? "separate Docker networks" : "the test network"}.`);
   for (const service of ["syncthing", "peer"]) {
     assert.equal(inContainer(service, "id", "-u"), "1000");
@@ -182,10 +196,10 @@ print(root.findtext('gui/address'), root.findtext('options/urAccepted'), root.fi
   await until(() => inContainer("peer", "cat", "/vault/Server-to-peer.md") === fromApi.content,
     "The API's note did not reach the peer", 40_000);
   inContainer("peer", "sh", "-c", "printf '# Peer to server' > /vault/Peer-to-server.md");
-  await until(() => inContainer("api", "git", "--git-dir=/data/vault-history", "log", "-1", "--format=%an", "--", "Peer-to-server.md") === "external",
+  await until(() => inContainer("thirdeye", "git", "--git-dir=/data/vault-history", "log", "-1", "--format=%an", "--", "Peer-to-server.md") === "external",
     "The peer note did not reach the API's periodic external history scan", 45_000);
   assert.equal(api("GET", "/memory/note?path=Peer-to-server.md").content, "# Peer to server");
-  assert.equal(inContainer("api", "stat", "-c", "%u:%g", "/vault/Peer-to-server.md"), "1000:1000");
+  assert.equal(inContainer("thirdeye", "stat", "-c", "%u:%g", "/vault/Peer-to-server.md"), "1000:1000");
   commands.push("note synced both ways and the API recorded the peer's edit in Git");
 
   inContainer("syncthing", "sh", "-c", "mkdir -p /vault/.git /vault/.opencode && touch /vault/.git/ignored.md /vault/.opencode/ignored.md /vault/ignored.tmp && printf conflict > /vault/Server-to-peer.sync-conflict-20261204-173000-ABCDEF2.md");

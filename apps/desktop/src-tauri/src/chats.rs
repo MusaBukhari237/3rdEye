@@ -10,11 +10,9 @@ use std::{
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use regex::Regex;
-use reqwest::blocking::Client;
 use rusqlite::{ffi, Connection, OpenFlags};
 use serde::Serialize;
 use serde_json::Value;
-use url::Url;
 
 const MAX_SIGNALS: usize = 100;
 const MAX_SESSION_FILE: u64 = 4 * 1024 * 1024;
@@ -367,21 +365,6 @@ pub fn collect(home: &Path, app_data: &Path) -> Vec<Signal> {
     items.sort_unstable_by(|a, b| b.at.cmp(&a.at));
     items.truncate(MAX_SIGNALS);
     items
-}
-
-pub fn send(client: &Client, base: &Url, cookie: &str, items: &[Signal]) -> bool {
-    let Ok(body) = serde_json::to_vec(&serde_json::json!({ "source": "chats", "items": items }))
-    else {
-        return false;
-    };
-    client
-        .post(base.join("/api/proxy/signals").unwrap())
-        .header("content-type", "application/json")
-        .header("origin", base.origin().ascii_serialization())
-        .header("cookie", cookie)
-        .body(body)
-        .send()
-        .is_ok_and(|response| response.status().is_success())
 }
 
 #[cfg(test)]

@@ -1,234 +1,94 @@
-import { createApp } from "../src/app.js";
-import { ChatService } from "../src/chat/service.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AgentsState, Features } from "@thirdeye/contract/agents";
+import type { FileRef } from "@thirdeye/contract/chat";
+import type { LiveEvent } from "@thirdeye/contract/live";
+import { afterEach } from "vitest";
+import type { z } from "zod";
+import { createApp, createContext, createModules } from "../src/app.js";
 import type { Config } from "../src/config.js";
+import { type AgentReply, type AgentRun, type AgentsService, AgentError } from "../src/context.js";
 import { openDatabase } from "../src/db/index.js";
 import { silentLogger } from "../src/log.js";
-import {
-  OpencodeError,
-  type MessageWithParts,
-  type OpencodeApi,
-  type OpencodeEvent,
-  type Part,
-  type PromptInput,
-  type ProviderAuthMethod,
-  type RawProvider,
-  type Session,
-  type SessionStatus,
-} from "../src/opencode/api.js";
-import { EventHub } from "../src/opencode/events.js";
-import { ProviderService } from "../src/opencode/providers.js";
-import { attachActivity } from "../src/repo/activity.js";
-import { chatSessionAgent } from "../src/repo/chatSessions.js";
+import { MemoryVault } from "../src/memory/vault.js";
+import { SecretStore } from "../src/secrets.js";
 
 export const API_TOKEN = "test-api-token-0123456789";
 export const MCP_TOKEN = "test-mcp-token-0123456789";
 
-export const testConfig = (overrides: Partial<Config> = {}): Config => ({
-  host: "127.0.0.1",
-  agentRuntime: "opencode",
-  apiToken: API_TOKEN,
-  mcpToken: MCP_TOKEN,
-  opencodeUrl: "http://opencode.invalid:4096",
-  opencodePassword: "secret",
-  dataDir: "unused",
-  vaultDir: "unused",
-  vapid: { publicKey: "public-key", privateKey: "private-key", subject: "mailto:test@example.com" },
-  geminiApiKey: null,
-  port: 0,
-  ytDlpPath: "yt-dlp",
-  ffmpegPath: "ffmpeg",
-  ffprobePath: "ffprobe",
-  ...overrides,
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** What the fake model does with one prompt. */
-export interface FakeReply {
-  /** Reply text. */
-  text?: string;
-  /** The model answers with an error (OpenCode returns 200 with info.error). */
-  error?: string;
-  /** The request itself fails (OpenCode returns a 500). */
-  throws?: string;
-  /** A tool ran to completion during this attempt. */
-  usedTool?: boolean;
+export function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "thirdeye-test-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  return dir;
 }
 
-export type Responder = (sessionID: string, input: PromptInput) => FakeReply | Promise<FakeReply>;
+export const testConfig = (overrides: Partial<Config> = {}): Config => ({
+  host: "127.0.0.1", apiToken: API_TOKEN, mcpToken: MCP_TOKEN, dataDir: "unused", vaultDir: "unused",
+  vapid: { publicKey: "public-key", privateKey: "private-key", subject: "mailto:test@example.com" },
+  geminiApiKey: null, port: 0, ytDlpPath: "yt-dlp", ffmpegPath: "ffmpeg", ffprobePath: "ffprobe", ...overrides,
+});
 
-export class FakeOpencode implements OpencodeApi {
-  readonly prompts: { sessionID: string; input: PromptInput }[] = [];
-  readonly sessions = new Map<string, { session: Session; messages: MessageWithParts[] }>();
-  readonly deletedSessions: string[] = [];
-  readonly calls: string[] = [];
-  responder: Responder = () => ({ text: "ok" });
-  healthy = true;
-  statuses: Record<string, SessionStatus> = {};
-  providers: { all: RawProvider[]; connected: string[] } = { all: [], connected: [] };
-  configured: RawProvider[] = [];
-  methods: Record<string, ProviderAuthMethod[]> = {};
-  mcp: Record<string, { status: string }> = { home: { status: "connected" } };
-  private counter = 0;
-
-  private nextId(prefix: string) {
-    return `${prefix}_${String(++this.counter).padStart(4, "0")}`;
+/** Stands in for real models. Set `answer` to decide what they say; every run is kept in `runs`. */
+export class FakeAgents implements AgentsService {
+  readonly runs: AgentRun[] = [];
+  answer: (run: AgentRun) => string | Promise<string> = () => "ok";
+  model: string | null = "fake/model";
+  on: Features = { chat: true, vision: true, voice: true, video: true, image: true };
+  async state(): Promise<AgentsState> {
+    return { types: [], connections: [], models: [], roles: {} as AgentsState["roles"], features: this.on };
   }
-
-  private stored(sessionID: string) {
-    const found = this.sessions.get(sessionID);
-    if (!found) throw new OpencodeError(404, `Session not found: ${sessionID}`);
-    return found;
+  features() { return this.on; }
+  resolve() { return this.model ? { model: this.model, effort: "" } : null; }
+  async run(run: AgentRun): Promise<AgentReply> {
+    this.runs.push(run);
+    if (!this.model) throw new AgentError("No AI account is connected");
+    return { text: await this.answer(run), parts: [], model: this.model };
   }
-
-  async health() {
-    return this.healthy;
+  async json<T>(run: Omit<AgentRun, "can">, schema: z.ZodType<T>) {
+    const { text, model } = await this.run({ ...run, can: "none" });
+    return { value: schema.parse(JSON.parse(text)), model };
   }
-  async listProviders() {
-    return this.providers;
-  }
-  async configProviders() {
-    return this.configured;
-  }
-  async authMethods() {
-    return this.methods;
-  }
-  async oauthAuthorize(providerID: string, method: number) {
-    this.calls.push(`authorize ${providerID} ${method}`);
-    return { url: "https://login.example/x", method: "code" as const, instructions: "Paste the code" };
-  }
-  async oauthCallback(providerID: string, method: number, code?: string) {
-    this.calls.push(`callback ${providerID} ${method} ${code ?? ""}`.trim());
-    if (code === "bad") throw new OpencodeError(400, "ProviderAuthOauthCallbackFailed");
-  }
-  async setApiKey(providerID: string, key: string) {
-    this.calls.push(`setKey ${providerID} ${key}`);
-  }
-  async removeAuth(providerID: string) {
-    this.calls.push(`removeAuth ${providerID}`);
-  }
-  async dispose() {
-    this.calls.push("dispose");
-  }
-  async listSessions() {
-    return [...this.sessions.values()].map((s) => s.session);
-  }
-  async createSession(title?: string) {
-    const id = this.nextId("ses");
-    const session = { id, title: title ?? "New session", time: { created: Date.now(), updated: Date.now() } } as Session;
-    this.sessions.set(id, { session, messages: [] });
-    return session;
-  }
-  async deleteSession(sessionID: string) {
-    this.stored(sessionID);
-    this.sessions.delete(sessionID);
-    this.deletedSessions.push(sessionID);
-  }
-  async sessionStatus() {
-    return this.statuses;
-  }
-  async abort(sessionID: string) {
-    this.calls.push(`abort ${sessionID}`);
-  }
-  async messages(sessionID: string) {
-    return [...this.stored(sessionID).messages];
-  }
-  async deleteMessage(sessionID: string, messageID: string) {
-    const stored = this.stored(sessionID);
-    stored.messages = stored.messages.filter((m) => m.info.id !== messageID);
-  }
-
-  async prompt(sessionID: string, input: PromptInput): Promise<MessageWithParts> {
-    const stored = this.stored(sessionID);
-    this.prompts.push({ sessionID, input });
-    const userId = this.nextId("msg");
-    stored.messages.push({
-      info: { id: userId, sessionID, role: "user" } as MessageWithParts["info"],
-      parts: input.parts.map((p) => ({ ...p, id: this.nextId("prt"), sessionID, messageID: userId }) as Part),
-    });
-    const reply = await this.responder(sessionID, input);
-    if (reply.throws) throw new OpencodeError(500, reply.throws);
-    const id = this.nextId("msg");
-    const parts: Part[] = [];
-    if (reply.usedTool) {
-      parts.push({
-        id: this.nextId("prt"),
-        type: "tool",
-        tool: "home_todo_add",
-        callID: "call",
-        state: { status: "completed", title: "Added" },
-      } as unknown as Part);
-    }
-    if (reply.text) parts.push({ id: this.nextId("prt"), type: "text", text: reply.text } as Part);
-    const message: MessageWithParts = {
-      info: {
-        id,
-        sessionID,
-        role: "assistant",
-        ...(reply.error ? { error: { name: "APIError", data: { message: reply.error } } } : {}),
-      } as MessageWithParts["info"],
-      parts,
-    };
-    this.sessions.get(sessionID)?.messages.push(message);
-    return message;
-  }
-
-  async subscribe(signal: AbortSignal): Promise<AsyncIterable<OpencodeEvent>> {
-    return (async function* () {
-      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
-    })();
-  }
-  async rejectPermission(requestID: string) {
-    this.calls.push(`rejectPermission ${requestID}`);
-  }
-  async rejectQuestion(requestID: string) {
-    this.calls.push(`rejectQuestion ${requestID}`);
-  }
-  async mcpStatus() {
-    return this.mcp;
-  }
-  async mcpConnect(name: string) {
-    this.calls.push(`mcpConnect ${name}`);
-  }
+  async hear() { return "what was said"; }
+  async see() { return "what is in it"; }
+  async draw(): Promise<FileRef> { throw new AgentError("No model that makes pictures is connected"); }
 }
 
-export function testContext(config: Config = testConfig()) {
-  const db = openDatabase(":memory:");
-  const api = new FakeOpencode();
-  const events = new EventHub(api, {
-    onActivity: (id, activity, agent) => {
-      const actor = agent ?? chatSessionAgent(db, id);
-      return actor ? attachActivity(db, activity, id, actor) : undefined;
-    },
-    isChatSession: (id) => chatSessionAgent(db, id) !== undefined,
-    logger: silentLogger,
+/** The whole API on a temporary folder with fake models. `live` collects every event. */
+export function testApp(options: { config?: Partial<Config>; agents?: AgentsService; pingMs?: number } = {}) {
+  const dir = tempDir();
+  const config = testConfig({ dataDir: path.join(dir, "data"), vaultDir: path.join(dir, "vault"), ...options.config });
+  const db = openDatabase(path.join(config.dataDir, "home.db"));
+  const vault = new MemoryVault(config.vaultDir, config.dataDir);
+  const ctx = createContext({ config, db, vault, logger: silentLogger, secrets: new SecretStore(config.dataDir, config.secretsKey) });
+  const agents = options.agents ?? new FakeAgents();
+  // Keep the fake in place when the agents module sets the real service.
+  Object.defineProperty(ctx, "agents", { get: () => agents, set: () => {} });
+  const events: LiveEvent[] = [];
+  ctx.live.subscribe((event) => events.push(event));
+  const modules = createModules(ctx);
+  const app = createApp(ctx, modules, { pingMs: options.pingMs });
+  cleanups.push(async () => {
+    await Promise.allSettled(modules.map((module) => module.stop?.()));
+    db.close();
   });
-  const chat = new ChatService({ db, api, events, logger: silentLogger });
-  const providers = new ProviderService({ api, logger: silentLogger, refreshRetryMs: 5 });
-  let kicks = 0;
-  const app = createApp({
-    config,
-    db,
-    api,
-    events,
-    chat,
-    providers,
-    logger: silentLogger,
-    onLibraryQueued: () => kicks++,
-    heartbeatMs: 20,
-  });
-
-  /** Call the app with the API token. */
-  async function request(method: string, url: string, body?: unknown, token: string | null = config.apiToken) {
+  /** `token: null` sends none. */
+  const request = async (method: string, url: string, body?: unknown, token: string | null = API_TOKEN) => {
     const response = await app.request(url, {
       method,
-      headers: {
-        ...(token === null ? {} : { authorization: `Bearer ${token}` }),
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+      headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
-    return { status: response.status, body: (text ? JSON.parse(text) : null) as any };
-  }
-
-  return { db, api, events, chat, providers, app, request, config, kicks: () => kicks };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let value: any = text;
+    try { value = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: response.status, body: value };
+  };
+  return { app, ctx, config, db, vault, agents: agents as FakeAgents, modules, live: events, request };
 }

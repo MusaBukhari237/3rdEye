@@ -1,14 +1,55 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { attemptLimiter } from "../web/app/login/rate-limit.ts";
 import { clientAddress, sameOriginRequest, secureCookie } from "../web/app/api/proxy/request-security.ts";
-import { publicOrigin, requestBoundary } from "./request.mjs";
+import { directApiPath, passThrough, publicOrigin, requestBoundary } from "./request.mjs";
 
 function request(host, address = "192.168.8.21", extra = {}) {
   return { headers: { host, ...extra }, socket: { remoteAddress: address }, url: "/" };
 }
 
 const policy = { origin: null, trustedProxies: new Set(), desktop: false };
+
+test("only the MCP endpoint and ordinary signed tool paths bypass the web router", () => {
+  for (const target of ["/mcp", "/mcp?x=1", "/t/kit/v1.css", "/t/signed/my-tool/images/my%20image.png"]) {
+    assert.equal(directApiPath(target), true, target);
+  }
+  for (const target of ["/files", "/mcp/", "/t/../files", "/t/%2e%2e/files", "/t/%252e%252e/files", "/t/%2Ffiles", "/t/%5cfiles"]) {
+    assert.equal(directApiPath(target), false, target);
+  }
+});
+
+test("the standalone ingress preserves MCP headers and streams the body without exposing the web cookie", async () => {
+  const api = createServer(async (request, response) => {
+    assert.equal(request.url, "/mcp?client=test");
+    assert.equal(request.headers.authorization, "Bearer test-client");
+    assert.equal(request.headers["mcp-session-id"], "test-session");
+    assert.equal(request.headers.cookie, undefined);
+    let bytes = 0;
+    for await (const chunk of request) bytes += chunk.length;
+    response.writeHead(202, { "mcp-session-id": "response-session" }).end(String(bytes));
+  });
+  const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+  const port = await listen(api);
+  const ingress = createServer((request, response) => passThrough(request, response, port));
+  const external = await listen(ingress);
+  try {
+    const response = await fetch(`http://127.0.0.1:${external}/mcp?client=test`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-client", "mcp-session-id": "test-session", cookie: "web=private" },
+      body: Buffer.alloc(3 * 1024 * 1024),
+    });
+    assert.equal(response.status, 202);
+    assert.equal(response.headers.get("mcp-session-id"), "response-session");
+    assert.equal(await response.text(), String(3 * 1024 * 1024));
+  } finally {
+    ingress.closeAllConnections();
+    api.closeAllConnections();
+    ingress.close();
+    api.close();
+  }
+});
 
 test("accepts LAN, loopback and IPv6 addresses and refuses unconfigured DNS names", () => {
   for (const host of ["192.168.8.13:4321", "127.0.0.1:4321", "localhost:4321", "[::1]:4321"]) {

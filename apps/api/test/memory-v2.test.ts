@@ -20,7 +20,8 @@ const seed = fileURLToPath(new URL("../../../vault/", import.meta.url));
 it("copies the starter into an empty vault and keeps subsequent edits", () => {
   expect(vault.seed(seed)).toBe(true);
   expect(vault.read("10-me/profile.md").title).toBe("Profile");
-  expect(existsSync(path.join(root, ".opencode/agent/brain.md"))).toBe(true);
+  expect(existsSync(path.join(root, ".opencode"))).toBe(false);
+  expect(readFileSync(path.join(root, "AGENTS.md"), "utf8")).toContain("Rules for the 3rdEye agent");
   const edited = Buffer.from("# Profile\r\nLocal edit\r\n");
   writeFileSync(path.join(root, "10-me/profile.md"), edited);
   expect(vault.seed(seed)).toBe(false);

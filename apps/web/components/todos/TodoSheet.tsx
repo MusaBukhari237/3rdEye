@@ -2,7 +2,7 @@
 
 import type { Todo, TodoStage, TodoStep } from "@thirdeye/contract";
 import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { coverOf, gistOf } from "@/lib/cover";
+import { gistOf, thumbOf } from "@/lib/cover";
 import { useNow, useSettings, useTodoActions } from "@/lib/hooks";
 import {
   addDays,
@@ -18,15 +18,16 @@ import {
 import { DAYS, repeatLabel, weekday } from "@/lib/repeat";
 import { PRIORITY_LABELS } from "@/lib/todos";
 import { useAfterTap } from "@/lib/useAfterTap";
-import { askAgent } from "../agent/Dock";
-import { BellIcon, CheckIcon, CloseIcon, ImageIcon, PlusIcon, SparkIcon, TrashIcon } from "../icons";
+import { askAgent } from "../agent/Composer";
+import { BellIcon, CalendarIcon, CheckIcon, ChevronIcon, CloseIcon, ImageIcon, PlusIcon, SparkIcon, TrashIcon } from "../icons";
 import { Markdown } from "../Markdown";
-import { Menu } from "../Menu";
+import { Menu, MenuItem } from "../Menu";
+import { Picker } from "../Picker";
 import { Sheet } from "../Sheet";
 import { Segmented } from "../ui";
+import { Thumb, tintOf, tintStyle } from "../Thumb";
 import { CoverPicker, pastedImage, useCoverUpload } from "./CoverPicker";
 import { ProjectCombobox } from "./ProjectCombobox";
-import { CoverImage } from "./TodoPic";
 
 /** Fields being typed. Anything not in here shows the saved value. */
 interface Draft {
@@ -58,7 +59,6 @@ function patchFor(draft: Draft, todo: Todo, timezone: string): Partial<Todo> {
   return patch;
 }
 
-const quickButton = "btn px-4";
 
 const STAGES: { value: TodoStage; label: string }[] = [
   { value: "todo", label: "To do" },
@@ -143,6 +143,7 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
   const [draft, setDraftState] = useState<Draft>({});
   const [editingDescription, setEditingDescription] = useState(false);
   const [customReminder, setCustomReminder] = useState(false);
+  const [customDue, setCustomDue] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const draftRef = useRef<Draft>({});
@@ -207,8 +208,8 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
   const dueOn = (offset: number) =>
     atTime(addDays(dayKey(now, timezone), offset), END_OF_DAY.hour, END_OF_DAY.minute, timezone).toISOString();
 
-  const { busy: uploading, upload } = useCoverUpload((cover) => void update(todo.id, { cover }));
-  const cover = coverOf(todo);
+  const { busy: uploading, upload } = useCoverUpload((thumb) => void update(todo.id, { thumb }));
+  const thumb = thumbOf(todo);
   const dueDay = dayKey(todo.due_at ? new Date(todo.due_at) : now, timezone);
   const repeats = [
     { value: "", label: "Does not repeat" },
@@ -232,9 +233,9 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
   const showEditor = editingDescription || !todo.description || draft.description !== undefined;
   const done = todo.status === "done";
   const presets: { id: ReminderPreset; label: string }[] = [
-    { id: "1h", label: "In 1h" },
-    { id: "tonight", label: "Tonight 9pm" },
-    { id: "tomorrow", label: "Tomorrow 9am" },
+    { id: "1h", label: "In an hour" },
+    { id: "tonight", label: "Tonight, 9 PM" },
+    { id: "tomorrow", label: "Tomorrow, 9 AM" },
   ];
 
   const footer = confirmDelete ? (
@@ -279,7 +280,7 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
           setTimeout(() => askAgent(`About “${todo.title}”: `), 0);
         }}
       >
-        <SparkIcon width={18} height={18} /> Ask agent
+        <SparkIcon width={18} height={18} /> Help me
       </button>
       <button type="button" className="btn btn-danger min-h-12 w-12 px-0" aria-label="Delete" onClick={() => setConfirmDelete(true)}>
         <TrashIcon width={19} height={19} />
@@ -300,7 +301,7 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
       >
         <div
           className="pic flex min-h-80 shrink-0 flex-col justify-end shadow-none! md:min-h-[36rem] md:w-[42%]"
-          style={{ "--a": cover.tint } as CSSProperties}
+          style={tintStyle(tintOf(thumb))}
           onDragOver={(event) => {
             if (event.dataTransfer.types.includes("Files")) event.preventDefault();
           }}
@@ -309,7 +310,7 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
             void upload(event.dataTransfer.files[0]);
           }}
         >
-          <CoverImage key={cover.src} todo={todo} />
+          <Thumb thumb={thumb} clear="bottom" className="sheet-thumb" />
           <div className="absolute top-3 left-3 z-10">
             <Menu
               label="Change picture"
@@ -328,7 +329,7 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
                   busy={uploading}
                   onUpload={(file) => void upload(file)}
                   onPick={(next) => {
-                    void update(todo.id, { cover: next });
+                    void update(todo.id, { thumb: next });
                     shut();
                   }}
                 />
@@ -410,64 +411,62 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
 
             <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
               <div>
-                <label className="label" htmlFor="todo-due">
-                  Due
-                </label>
-                <input
-                  id="todo-due"
-                  type="datetime-local"
-                  className="field"
-                  value={draft.due ?? isoToLocalInput(todo.due_at, timezone)}
-                  onChange={(event) => edit("due", event.target.value)}
-                  onBlur={(event) => commitDate("due", event.target)}
-                />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className={quickButton} onClick={() => setDue(dueOn(0))}>
-                    Today
-                  </button>
-                  <button type="button" className={quickButton} onClick={() => setDue(dueOn(1))}>
-                    Tomorrow
-                  </button>
-                  {todo.due_at && (
-                    <button type="button" className={`${quickButton} btn-quiet`} onClick={() => setDue(null)}>
-                      Clear
-                    </button>
+                <span className="label">Due</span>
+                <Menu label="When it is due" triggerClass="field when-field" align="start" width="w-64" trigger={
+                  <>
+                    <CalendarIcon width={17} height={17} className={todo.due_at ? "text-accent" : "text-muted"} />
+                    <span className={`flex-1 truncate text-left ${todo.due_at ? "" : "text-muted"}`}>{todo.due_at ? formatWhen(todo.due_at, timezone, now) : "No date"}</span>
+                    <ChevronIcon width={15} height={15} className="rotate-90 text-muted" />
+                  </>
+                }>
+                  {(close) => (
+                    <>
+                      {([["Today", 0], ["Tomorrow", 1], ["In a week", 7]] as const).map(([label, days]) => (
+                        <MenuItem key={label} onClick={() => { close(); setDue(dueOn(days)); }}>{label}</MenuItem>
+                      ))}
+                      <MenuItem onClick={() => { close(); setCustomDue(true); }}>Pick a day and time</MenuItem>
+                      {todo.due_at && <MenuItem onClick={() => { close(); setDue(null); }}>No date</MenuItem>}
+                    </>
                   )}
-                </div>
+                </Menu>
+                {customDue && (
+                  <input
+                    id="todo-due"
+                    type="datetime-local"
+                    className="field mt-2"
+                    aria-label="Due date and time"
+                    autoFocus
+                    value={draft.due ?? isoToLocalInput(todo.due_at, timezone)}
+                    onChange={(event) => edit("due", event.target.value)}
+                    onBlur={(event) => { commitDate("due", event.target); setCustomDue(false); }}
+                  />
+                )}
               </div>
 
               <div>
                 <span className="label">Remind me</span>
-                <div className="field flex items-center gap-2">
-                  <BellIcon width={17} height={17} className={todo.remind_at ? "text-accent" : "text-muted"} />
-                  {todo.remind_at ? formatWhen(todo.remind_at, timezone, now) : <span className="text-muted">No reminder</span>}
-                  {todo.reminded_at && <span className="chip">sent</span>}
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {presets.map((preset) => {
-                    const at = reminderPreset(preset.id, now, timezone);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className={quickButton}
-                        disabled={!at}
-                        // Worked out again on tap so "In 1h" counts from now.
-                        onClick={() => setReminder(reminderPreset(preset.id, new Date(), timezone))}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                  <button type="button" className={quickButton} aria-expanded={customReminder} onClick={() => setCustomReminder((v) => !v)}>
-                    Custom
-                  </button>
-                  {todo.remind_at && (
-                    <button type="button" className={`${quickButton} btn-quiet`} onClick={() => setReminder(null)}>
-                      Clear
-                    </button>
+                <Menu label="When to remind you" triggerClass="field when-field" align="start" width="w-64" trigger={
+                  <>
+                    <BellIcon width={17} height={17} className={todo.remind_at ? "text-accent" : "text-muted"} />
+                    <span className={`flex-1 truncate text-left ${todo.remind_at ? "" : "text-muted"}`}>{todo.remind_at ? formatWhen(todo.remind_at, timezone, now) : "No reminder"}</span>
+                    {todo.reminded_at && <span className="chip">sent</span>}
+                    <ChevronIcon width={15} height={15} className="rotate-90 text-muted" />
+                  </>
+                }>
+                  {(close) => (
+                    <>
+                      {presets.map((preset) => (
+                        <MenuItem key={preset.id} disabled={!reminderPreset(preset.id, now, timezone)} onClick={() => {
+                          close();
+                          // Worked out again on tap so "In an hour" counts from now.
+                          setReminder(reminderPreset(preset.id, new Date(), timezone));
+                        }}>{preset.label}</MenuItem>
+                      ))}
+                      <MenuItem onClick={() => { close(); setCustomReminder(true); }}>Pick a day and time</MenuItem>
+                      {todo.remind_at && <MenuItem onClick={() => { close(); setReminder(null); }}>No reminder</MenuItem>}
+                    </>
                   )}
-                </div>
+                </Menu>
                 {customReminder && (
                   <input
                     type="datetime-local"
@@ -481,16 +480,10 @@ export function TodoSheet({ todo, projects, onClose }: { todo: Todo; projects: s
                 )}
               </div>
 
-              <label>
+              <div>
                 <span className="label">Repeat</span>
-                <select className="field" value={todo.repeat ?? ""} onChange={(event) => void update(todo.id, { repeat: event.target.value || null })}>
-                  {repeats.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Picker label="Repeat" align="start" className="w-full" value={todo.repeat ?? ""} options={repeats} onChange={(repeat) => void update(todo.id, { repeat: repeat || null })} />
+              </div>
 
               <div>
                 <span className="label">Project</span>

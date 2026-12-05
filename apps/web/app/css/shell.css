@@ -1,0 +1,406 @@
+/* Navigation and the other fixed parts. */
+
+.nav-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  width: 4.5rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 0.3s, opacity 0.2s, background-color 0.15s;
+  -webkit-user-drag: element;
+}
+
+@media (min-width: 64rem) {
+  .nav-tab {
+    width: 5.125rem;
+  }
+}
+
+.nav-tab:hover {
+  color: var(--fg);
+}
+
+.nav-tab[aria-current="page"] {
+  color: var(--ink-fg);
+}
+
+.nav-tab[data-dragging] {
+  opacity: 0.3;
+}
+
+.nav-tab-more {
+  width: 5.5rem;
+  height: 4rem;
+  border-radius: 1.25rem;
+}
+
+.nav-tab-more:hover {
+  background: var(--surface-2);
+}
+
+.nav-tab-more[aria-current="page"] {
+  background: var(--ink);
+}
+
+.nav-badge {
+  position: absolute;
+  top: -0.375rem;
+  left: calc(50% + 0.375rem);
+  display: grid;
+  place-items: center;
+  min-width: 1.0625rem;
+  height: 1.0625rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Sits on the lower edge of the bar, where you look for "there is more". */
+.nav-more {
+  position: absolute;
+  bottom: -0.75rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.6rem 0 0.7rem;
+  height: 1.5rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  translate: -50% 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--solid);
+  color: var(--muted);
+  box-shadow: var(--shadow);
+}
+
+.nav-more::after {
+  content: "";
+  position: absolute;
+  inset: -0.6875rem -1rem;
+}
+
+.nav-more:hover,
+.nav-more[aria-expanded="true"] {
+  color: var(--fg);
+}
+
+.nav-mark {
+  max-width: none;
+  margin: -0.25rem 0;
+  transition: scale 0.4s var(--ease), filter 0.4s;
+}
+
+.nav-tab:hover .nav-mark,
+[aria-current="page"] .nav-mark {
+  scale: 1.12;
+  filter: drop-shadow(0 0 0.5rem rgb(47 107 255 / 0.65));
+}
+
+.phone-tab {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.phone-tab[aria-current="page"] {
+  background: var(--ink);
+  color: var(--ink-fg);
+}
+
+/* ---------- The heart ---------- */
+
+.heart {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface-2);
+  transition: color 0.3s, background-color 0.3s, transform 0.2s var(--ease);
+}
+
+.heart > svg {
+  grid-area: 1 / 1;
+  transition: opacity 0.2s, scale 0.3s var(--ease);
+}
+
+.heart > .heart-go {
+  opacity: 0;
+  scale: 0.5;
+}
+
+.heart-pill:hover .heart:not([data-beating]) > .heart-go,
+.heart:focus-visible:not([data-beating]) > .heart-go {
+  opacity: 1;
+  scale: 1;
+}
+
+.heart-pill:hover .heart:not([data-beating]) > .heart-shape,
+.heart:focus-visible:not([data-beating]) > .heart-shape {
+  opacity: 0;
+  scale: 1.4;
+}
+
+.heart:not([data-beating]):hover {
+  background: var(--ink);
+  color: var(--ink-fg);
+}
+
+.heart:active {
+  transform: scale(0.92);
+}
+
+.heart[data-beating] {
+  color: #ff3355;
+  background: rgb(255 51 85 / 0.16);
+}
+
+.heart[data-beating] > .heart-shape {
+  fill: currentColor;
+  animation: heartbeat 1.15s infinite;
+}
+
+.heart[data-beating]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(255 51 85 / 0.45);
+  animation: heart-ring 1.15s ease-out infinite;
+}
+
+@keyframes heartbeat {
+  0%,
+  40%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.26);
+  }
+  24% {
+    transform: scale(0.97);
+  }
+  32% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes heart-ring {
+  0%,
+  12% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* ---------- Voice ---------- */
+
+.levels {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.levels > span {
+  flex: 1;
+  min-height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  transition: height 0.12s linear;
+}
+
+/* ---------- The box at the bottom ---------- */
+
+.composer {
+  pointer-events: none;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 1rem 1.25rem;
+}
+
+/* A soft veil behind the bottom row, so what scrolls under it fades instead of colliding. */
+.composer::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 7.5rem;
+  background: linear-gradient(to top, color-mix(in srgb, var(--bg) 78%, transparent) 15%, transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 40%, transparent);
+  mask-image: linear-gradient(to top, #000 40%, transparent);
+}
+
+@media (max-width: 47.99rem) {
+  .composer {
+    display: none;
+    padding: 0 0.75rem calc(5.75rem + env(safe-area-inset-bottom));
+  }
+  .composer[data-open] {
+    display: flex;
+  }
+}
+
+.composer-box {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 28rem;
+  padding: 0.375rem;
+  border-radius: 2rem;
+  transition: max-width 0.35s var(--ease);
+}
+
+.composer-wide {
+  max-width: 42rem;
+  border-radius: 1.75rem;
+}
+
+.composer-send {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--ink-fg);
+  transition: transform 0.2s var(--ease), opacity 0.2s;
+}
+
+.composer-send:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.composer-send:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.composer-send:disabled {
+  opacity: 0.35;
+}
+
+.composer-answer {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 42rem;
+  max-height: min(30rem, 58dvh);
+  overflow: hidden;
+  border-radius: 1.75rem;
+  animation: pop 0.3s var(--ease);
+}
+
+.composer-state {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: #0c1a00;
+  background: var(--lime);
+}
+
+.composer-state[data-state="busy"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.composer-state[data-state="failed"] {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.composer-state[data-state="asks"] {
+  background: var(--amber);
+}
+
+.toast {
+  box-shadow: 0 18px 44px -14px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.2);
+  animation: toast-in 0.42s var(--ease) backwards;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.96);
+  }
+}
+
+/* A big app size on a normal screen: titles sit under the nav, like on a tablet. */
+@media (min-width: 80rem) {
+  /* !important: these beat the xl: utilities, which sit in a later layer. */
+  :root[data-cramped] .page-top { padding-top: 6rem !important; }
+  :root[data-cramped] .tool-head { top: 6rem !important; }
+  :root[data-cramped] .page-title { max-width: min(36rem, 100vw - 2.5rem) !important; }
+}
+
+/* ---------- A calm note ---------- */
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 0.875rem 0.875rem 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  background: var(--surface-2);
+}
+
+.note-dot {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 22%, transparent);
+}
+
+@media (max-width: 34rem) {
+  .note { flex-wrap: wrap; }
+}
+
+/* A field that opens a short menu of choices, like a to-do's due date. */
+.when-field { display: flex; width: 100%; align-items: center; gap: 0.5rem; text-align: left; cursor: pointer; }
+
+/* Our dropdown. */
+.picker { display: flex; min-width: 10rem; max-width: 18rem; align-items: center; gap: 0.5rem; cursor: pointer; }
+.picker-search { position: sticky; top: -0.375rem; z-index: 1; display: flex; align-items: center; gap: 0.5rem; margin: -0.375rem -0.375rem 0.375rem; padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--line); background: inherit; backdrop-filter: blur(20px); }
+.picker-search input { min-width: 0; flex: 1; background: transparent; outline: none; }

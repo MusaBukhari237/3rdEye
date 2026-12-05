@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import type { Db } from "../db/index.js";
-import { badRequest, HttpError, notFound } from "../errors.js";
+import { badRequest, HttpError } from "../errors.js";
 import { ulid } from "ulid";
 
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -29,14 +28,8 @@ export function saveFile(db: Db, data: Buffer, claimedMime?: string): string {
     throw badRequest("Use a valid PNG, JPEG, WebP or GIF matching its declared MIME type");
   }
   const id = ulid();
-  db.prepare("INSERT INTO files (id, mime, data) VALUES (?, ?, ?)").run(id, mime, data);
+  db.prepare("INSERT INTO files (id, mime, name, size, data, created_at) VALUES (?, ?, 'picture', ?, ?, ?)").run(id, mime, data.length, data, new Date().toISOString());
   return `/files/${id}`;
-}
-
-export function getFile(db: Db, id: string): { mime: string; data: Buffer; etag: string } {
-  const row = db.prepare("SELECT mime, data FROM files WHERE id = ?").get(id) as { mime: string; data: Buffer } | undefined;
-  if (!row) throw notFound("Image");
-  return { ...row, etag: '"' + createHash("sha256").update(row.data).digest("hex") + '"' };
 }
 
 export function decodeImage(data: string): Buffer {

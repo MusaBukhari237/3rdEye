@@ -98,6 +98,8 @@ export function useTodoActions() {
         status: "open",
         stage: "todo",
         cover: "",
+        thumb: null,
+        origin: null,
         steps: [],
         repeat: null,
         series_id: null,
